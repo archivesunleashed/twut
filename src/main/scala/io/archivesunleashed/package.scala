@@ -422,6 +422,7 @@ package object archivesunleashed {
           )
         }
         .reduceOption(_ union _)
+        .map(_.where(col("url").isNotNull))
         .getOrElse(emptyStrings(idColumn, "url", "url_type"))
     }
 
