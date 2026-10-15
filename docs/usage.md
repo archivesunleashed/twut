@@ -1,85 +1,154 @@
 # twut usage
 
-## How do I...
+twut adds Twitter-specific methods to Spark DataFrames. Load your tweets with
+`spark.read.json`, then call methods such as `ids`, `hashtags`, or
+`removeRetweets` directly on the DataFrame.
 
-- [Extract tweet ids](usage.md#extract-tweet-ids)
-- [Extract tweet language](usage.md#extract-tweet-language)
-- [Extract user information](usage.md#extract-user-information)
-- [Extract tweet text](usage.md#extract-tweet-text)
-- [Extract tweet times](usage.md#extract-tweet-times)
-- [Extract tweet sources](usage.md#extract-tweet-sources)
-- [Extract hashtags](usage.md#extract-hashtags)
-- [Extract urls](usage.md#extract-urls)
-- [Extract animated gif urls](usage.md#extract-animated-gif-urls)
-- [Extract image urls](usage.md#extract-image-urls)
-- [Extract media urls](usage.md#extract-media-urls)
-- [Extract video urls](usage.md#extract-video-urls)
-- [Remove sensitive tweets](usage.md#remove-sensitive-tweets)
-- [Remove retweets](usage.md#remove-retweets)
-- [Remove non-verified user tweets](usage.md#remove-non-verified-user-tweets)
-- [Work with DataFrame Results](usage.md#work-with-dataframe-results)
+- [Before you start](#before-you-start)
+  - [Supported data](#supported-data)
+  - [Loading data](#loading-data)
+  - [Scala and Python syntax](#scala-and-python-syntax)
+  - [Method reference](#method-reference)
+- [Extract tweet data](#extract-tweet-data)
+  - [Tweet IDs](#tweet-ids)
+  - [Language](#language)
+  - [User information](#user-information)
+  - [Text](#text)
+  - [Times](#times)
+  - [Sources](#sources)
+  - [Hashtags](#hashtags)
+  - [URLs](#urls)
+- [Extract media URLs](#extract-media-urls)
+  - [Image URLs](#image-urls)
+  - [Video URLs](#video-urls)
+  - [Animated GIF URLs](#animated-gif-urls)
+  - [All media URLs](#all-media-urls)
+- [Filter tweets](#filter-tweets)
+  - [Remove retweets](#remove-retweets)
+  - [Remove sensitive tweets](#remove-sensitive-tweets)
+  - [Remove tweets from non-verified users](#remove-tweets-from-non-verified-users)
+- [Most retweeted tweets](#most-retweeted-tweets)
+- [When fields are missing](#when-fields-are-missing)
+- [Work with results](#work-with-results)
+- [Upgrading from 1.1.0](#upgrading-from-110)
 
-## Extract Tweet IDs
+## Before you start
 
-Single-column DataFrame containing Tweet IDs.
+### Supported data
 
-### Scala DF
+twut reads line-oriented JSON: one tweet per line.
+
+- **Twitter API v1.1**: tweets as returned by the v1.1 API, for example
+  collected with [twarc](https://twarc-project.readthedocs.io/).
+- **Twitter API v2**: _flattened_ tweets, one tweet per line with its author,
+  media, and referenced tweets merged in. Produce these with
+  `twarc2 flatten results.jsonl tweets.jsonl`. The raw v2 API response
+  format (pages with a `data` array) is not supported; flatten it first.
+
+You don't need to tell twut which version you have. It detects v2 data by
+looking for the `author_id` or `edit_history_tweet_ids` fields, and every
+method adapts. Where v1.1 and v2 name a field differently, twut keeps the
+API's own column names, so results from v2 data may have different column
+names from v1.1 (for example `id` instead of `id_str`).
+
+The examples below use the sample files in `src/test/resources/`:
+`10-sample.jsonl` and `500-sample.jsonl` (v1.1), and `10-v2-sample.jsonl`
+(v2).
+
+### Loading data
+
+Start `spark-shell` or `pyspark` with twut available (see the
+[README](../README.md#getting-started)), then:
 
 ```scala
 import io.archivesunleashed._
 
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.ids.show(2, false)
+val df = spark.read.json("src/test/resources/10-sample.jsonl")
 ```
-
-**Output**:
-```
-+-------------------+
-|id_str             |
-+-------------------+
-|1201505319257403392|
-|1201505319282565121|
-+-------------------+
-```
-
-### Python DF
 
 ```python
 from twut import *
 
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.ids().show(2, False)
+df = spark.read.json("src/test/resources/10-sample.jsonl")
 ```
 
-**Output**:
+`spark.read.json` accepts a single file, a directory, or a glob such as
+`"tweets/*.jsonl.gz"`, and reads gzipped files directly.
+
+### Scala and Python syntax
+
+The methods are the same in both languages. In Scala you call them without
+parentheses (`df.ids`); in Python you call them with parentheses
+(`df.ids()`). Every method returns a new DataFrame, so you can keep chaining
+Spark operations:
+
+```scala
+df.removeRetweets.hashtags.groupBy("hashtags").count().orderBy($"count".desc)
+```
+
+```python
+df.removeRetweets().hashtags().groupBy("hashtags").count().orderBy("count", ascending=False)
+```
+
+### Method reference
+
+| Method | Columns returned (v1.1) | Columns returned (v2) |
+| --- | --- | --- |
+| `ids` | `id_str` | `id` |
+| `language` | `lang` | `lang` |
+| `userInfo` | `favourites_count`, `followers_count`, `friends_count`, `id_str`, `location`, `name`, `screen_name`, `statuses_count`, `verified` | `followers_count`, `following_count`, `id`, `location`, `name`, `username`, `tweet_count`, `verified` |
+| `text` | `full_text` and/or `text` | `text` |
+| `times` | `created_at` | `created_at` |
+| `sources` | `source` | `source` |
+| `hashtags` | `hashtags` | `hashtags` |
+| `urls` | `url`, `url_type` | `url`, `url_type` |
+| `imageUrls` | `image_url` | `image_url` |
+| `videoUrls` | `video_url` | `video_url` |
+| `animatedGifUrls` | `animated_gif_url` | `animated_gif_url` |
+| `mediaUrls` | `media_url` | `media_url` |
+| `mostRetweeted` | `tweet_id`, `max_retweet_count` | `tweet_id`, `max_retweet_count` |
+| `removeRetweets` | all columns; retweets removed | all columns; retweets removed |
+| `removeSensitive` | all columns; sensitive tweets removed | all columns; sensitive tweets removed |
+| `removeNonVerified` | all columns; verified users only | all columns; verified users only |
+
+## Extract tweet data
+
+### Tweet IDs
+
+One row per tweet, with the tweet's ID as a string (`id_str` for v1.1, `id`
+for v2).
+
+```scala
+df.ids.show(3, false)
+```
+
+```python
+df.ids().show(3, False)
+```
+
 ```
 +-------------------+
 |id_str             |
 +-------------------+
 |1201505319257403392|
 |1201505319282565121|
+|1201505319257608197|
 +-------------------+
 ```
-## Extract Tweet Language
 
-Single-column DataFrame containing the [BCP 47](https://tools.ietf.org/html/bcp47) language identifier corresponding to the machine-detected language.
+### Language
 
-### Scala DF
+One row per tweet, with the [BCP 47](https://tools.ietf.org/html/bcp47)
+identifier of the language Twitter detected.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.language.show(5, false)
+df.language.show(3, false)
 ```
 
-**Output**:
+```python
+df.language().show(3, False)
+```
+
 ```
 +----+
 |lang|
@@ -87,190 +156,98 @@ df.language.show(5, false)
 |tl  |
 |ja  |
 |ar  |
-|ja  |
-|ja  |
 +----+
 ```
 
-### Python DF
+### User information
 
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.language().show(5, False)
-```
-
-**Output**:
-```
-+----+
-|lang|
-+----+
-|tl  |
-|ja  |
-|ar  |
-|ja  |
-|ja  |
-+----+
-```
-
-## Extract User Information
-
-Multi-column DataFrame containing the following columns: `favourites_count`, `followers_count`, `friends_count`, `id_str`, `location`, `name`, `screen_name`, `statuses_count`, and `verified`.
-
-### Scala DF
+One row per tweet, with details of the account that posted it. The columns
+differ between v1.1 and v2; see the [method reference](#method-reference).
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
 df.userInfo.show(2, false)
 ```
 
-**Output**:
-```
-+----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
-|favourites_count|followers_count|friends_count|id_str             |location|name               |screen_name |statuses_count|verified|
-+----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
-|8302            |101            |133          |1027887558032732161|nct🌱   |车美               |M_chemei    |3720          |false   |
-|2552            |73             |218          |2548066344         |null    |ひーこ☆禿げても愛せ|heeko_gr_029|15830         |false   |
-+----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
-only showing top 2 rows
-```
-
-### Python DF
-
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
 df.userInfo().show(2, False)
 ```
 
-**Output**:
 ```
 +----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
 |favourites_count|followers_count|friends_count|id_str             |location|name               |screen_name |statuses_count|verified|
 +----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
 |8302            |101            |133          |1027887558032732161|nct🌱   |车美               |M_chemei    |3720          |false   |
-|2552            |73             |218          |2548066344         |null    |ひーこ☆禿げても愛せ|heeko_gr_029|15830         |false   |
+|2552            |73             |218          |2548066344         |NULL    |ひーこ☆禿げても愛せ|heeko_gr_029|15830         |false   |
 +----------------+---------------+-------------+-------------------+--------+-------------------+------------+--------------+--------+
 ```
-## Extract Tweet Text
 
-Single-column or two columns (`text`, and `full-text`) containing Tweet text.
+If the data has neither a v1.1 `user` nor a v2 `author` field, `userInfo`
+raises an error.
 
-### Scala DF
+### Text
+
+One row per tweet, with its text. v1.1 data collected in extended mode has
+both `full_text` and `text`; twut returns whichever of the two are present.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.text.show(2, false)
+df.text.show(3, false)
 ```
 
-**Output**:
+```python
+df.text().show(3, False)
+```
+
 ```
 +---------------------------------+
 |text                             |
 +---------------------------------+
 |Baket ang pogi mo???             |
 |今日すげぇな！#安元江口と夜あそび|
+|@flower_1901 عسى الله يوفقنا 🙏🏻|
 +---------------------------------+
 ```
 
-### Python DF
+If neither field is present, `text` raises an error.
 
-```python
-from twut import *
+### Times
 
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.text().show(2, False)
-```
-
-**Output**:
-```
-+---------------------------------+
-|text                             |
-+---------------------------------+
-|Baket ang pogi mo???             |
-|今日すげぇな！#安元江口と夜あそび|
-+---------------------------------+
-```
-
-## Extract Tweet Times
-
-Single-column DataFrame containing the tweet time.
-
-### Scala DF
+One row per tweet, with when it was posted, as the string Twitter provides.
+v1.1 uses the form `Mon Dec 02 14:16:05 +0000 2019`; v2 uses ISO 8601
+(`2022-10-28T13:47:25.000Z`).
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.times.show(2, false)
+df.times.show(3, false)
 ```
 
-**Output**:
+```python
+df.times().show(3, False)
+```
+
 ```
 +------------------------------+
 |created_at                    |
 +------------------------------+
 |Mon Dec 02 14:16:05 +0000 2019|
 |Mon Dec 02 14:16:05 +0000 2019|
-+------------------------------+
-only showing top 2 rows
-```
-
-### Python DF
-
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.times().show(2, False)
-```
-
-**Output**:
-```
-+------------------------------+
-|created_at                    |
-+------------------------------+
-|Mon Dec 02 14:16:05 +0000 2019|
 |Mon Dec 02 14:16:05 +0000 2019|
 +------------------------------+
 ```
 
-## Extract Tweet Sources
+To work with these as timestamps, convert them with Spark's `to_timestamp`.
+For v1.1 the pattern is `"EEE MMM dd HH:mm:ss Z yyyy"`.
 
-Single-column DataFrame containing the source of the tweet.
+### Sources
 
-### Scala DF
+One row per tweet, with the client used to post it, as an HTML link.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.sources.show(10, false)
+df.sources.show(3, false)
 ```
 
-**Output**:
+```python
+df.sources().show(3, False)
+```
+
 ```
 +------------------------------------------------------------------------------------+
 |source                                                                              |
@@ -278,107 +255,63 @@ df.sources.show(10, false)
 |<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
 |<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
 |<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="https://mobile.twitter.com" rel="nofollow">Twitter Web App</a>             |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
 +------------------------------------------------------------------------------------+
 ```
 
-### Python DF
+### Hashtags
 
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.sources().show(10, False)
-```
-
-**Output**:
-```
-+------------------------------------------------------------------------------------+
-|source                                                                              |
-+------------------------------------------------------------------------------------+
-|<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
-|<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="https://mobile.twitter.com" rel="nofollow">Twitter Web App</a>             |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-|<a href="http://twitter.com/download/android" rel="nofollow">Twitter for Android</a>|
-|<a href="http://twitter.com/download/iphone" rel="nofollow">Twitter for iPhone</a>  |
-+------------------------------------------------------------------------------------+
-```
-
-## Extract Hashtags
-
-Single-column DataFrame containing Hashtags.
-
-### Scala DF
+One row per hashtag use, without the `#`. A tweet with three hashtags gives
+three rows; a tweet with none gives no rows.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.hashtags.show()
+val big = spark.read.json("src/test/resources/500-sample.jsonl")
+big.hashtags.show(5, false)
 ```
-
-**Output**:
-```
-+------------------+
-|          hashtags|
-+------------------+
-|安元江口と夜あそび|
-+------------------+
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.hashtags().show()
+big = spark.read.json("src/test/resources/500-sample.jsonl")
+big.hashtags().show(5, False)
 ```
 
-**Output**:
 ```
-+------------------+
-|          hashtags|
-+------------------+
-|安元江口と夜あそび|
-+------------------+
++------------------------+
+|hashtags                |
++------------------------+
+|安元江口と夜あそび      |
+|DavidoDidntCum          |
+|DEMoniocratas           |
+|もっとホットなクリスマス|
+|Tenerife                |
++------------------------+
 ```
 
-## Extract Urls
-
-Two-column DataFrame containing urls. Each URL entity contributes one row per
-available form; `url_type` says which form the row is: `url` (the t.co link),
-`expanded_url`, or `unshortened_url` (when present in the data).
-
-### Scala DF
+To count the most common hashtags:
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/10-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.urls.show(10, false)
+big.hashtags.groupBy("hashtags").count().orderBy($"count".desc).show(10, false)
 ```
 
-**Output**:
+```python
+big.hashtags().groupBy("hashtags").count().orderBy("count", ascending=False).show(10, False)
+```
+
+### URLs
+
+One row per form of each linked URL. `url_type` says which form the row is:
+
+- `url`: the shortened `t.co` link as it appears in the tweet.
+- `expanded_url`: the original link the `t.co` link points to.
+- `unshortened_url`: the fully resolved link, only when your data includes
+  it (for example, added by twarc's `unshorten.py` utility).
+
+```scala
+df.urls.show(4, false)
+```
+
+```python
+df.urls().show(4, False)
+```
+
 ```
 +-----------------------------------------------------------+------------+
 |url                                                        |url_type    |
@@ -388,51 +321,91 @@ df.urls.show(10, false)
 +-----------------------------------------------------------+------------+
 ```
 
-### Python DF
-
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.urls().show(10, False)
-```
-
-**Output**:
-```
-+-----------------------+--------+
-|url                    |url_type|
-+-----------------------+--------+
-|https://t.co/hONLvNozJg|url     |
-|https://t.co/mI5HYXLXwy|url     |
-|https://t.co/OLcG6Vu6dI|url     |
-|https://t.co/6KANFBbSa2|url     |
-|https://t.co/NRKfpoyubk|url     |
-|https://t.co/K66y3z4o8U|url     |
-|https://t.co/k0k7VndNzw|url     |
-|https://t.co/Vf7qICr4v0|url     |
-|https://t.co/fqRf3Og2qw|url     |
-|https://t.co/kC3XMKWBR8|url     |
-+-----------------------+--------+
-```
-
-## Extract Animated Gif Urls
-
-Single-column DataFrame containing animated gif urls.
-
-### Scala DF
+Usually you want only one form. For example, to get just the expanded links:
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.animatedGifUrls.show(10, false)
+df.urls.where($"url_type" === "expanded_url").select("url")
 ```
 
-**Output**:
+```python
+df.urls().where("url_type = 'expanded_url'").select("url")
+```
+
+## Extract media URLs
+
+These examples use `500-sample.jsonl`, which has more media.
+
+```scala
+val big = spark.read.json("src/test/resources/500-sample.jsonl")
+```
+
+```python
+big = spark.read.json("src/test/resources/500-sample.jsonl")
+```
+
+### Image URLs
+
+One row per attached photo.
+
+```scala
+big.imageUrls.show(3, false)
+```
+
+```python
+big.imageUrls().show(3, False)
+```
+
+```
++-----------------------------------------------+
+|image_url                                      |
++-----------------------------------------------+
+|https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg|
+|https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg|
+|https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg|
++-----------------------------------------------+
+```
+
+### Video URLs
+
+One row per _variant_ of each attached video. Twitter stores each video in
+several formats and sizes (an `.m3u8` streaming playlist plus one or more
+`.mp4` files), so a single video usually gives several rows.
+
+```scala
+big.videoUrls.show(4, false)
+```
+
+```python
+big.videoUrls().show(4, False)
+```
+
+```
++---------------------------------------------------------------------------------------------------+
+|video_url                                                                                          |
++---------------------------------------------------------------------------------------------------+
+|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/pl/mLQJE9rIBSE6DaQ_.m3u8?tag=10        |
+|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/vid/460x258/o5wbkNtC_yVBiGvM.mp4?tag=10|
+|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/pl/1LRDIgIbWofMDpOa.m3u8?tag=10        |
+|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/vid/360x638/KrMl6qgy_8ugHBW-.mp4?tag=10|
++---------------------------------------------------------------------------------------------------+
+```
+
+For v2 data, video variants are only present if the `variants` media field
+was requested when the tweets were collected.
+
+### Animated GIF URLs
+
+One row per attached animated GIF, with the URL of its preview image (a
+still `.jpg`).
+
+```scala
+big.animatedGifUrls.show(3, false)
+```
+
+```python
+big.animatedGifUrls().show(3, False)
+```
+
 ```
 +-----------------------------------------------------------+
 |animated_gif_url                                           |
@@ -443,511 +416,185 @@ df.animatedGifUrls.show(10, false)
 +-----------------------------------------------------------+
 ```
 
-### Python DF
+### All media URLs
 
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.animatedGifUrls().show(10, False)
-```
-
-**Output**:
-```
-+-----------------------------------------------------------+
-|animated_gif_url                                           |
-+-----------------------------------------------------------+
-|https://pbs.twimg.com/tweet_video_thumb/EKyat33U4AEpVFf.jpg|
-|https://pbs.twimg.com/tweet_video_thumb/EKyQ1fAU8AM7r1I.jpg|
-|https://pbs.twimg.com/tweet_video_thumb/EKyau1OU8AAD_OZ.jpg|
-+-----------------------------------------------------------+
-```
-
-## Extract Image Urls
-
-Single-column DataFrame containing image urls.
-
-### Scala DF
+Image, video, and animated GIF URLs together in one `media_url` column: the
+rows of `imageUrls`, then `videoUrls`, then `animatedGifUrls`.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.imageUrls.show(5, false)
+big.mediaUrls.show(3, false)
 ```
 
-**Output**:
+```python
+big.mediaUrls().show(3, False)
+```
+
 ```
 +-----------------------------------------------+
-|image_url                                      |
+|media_url                                      |
 +-----------------------------------------------+
 |https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg|
 |https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg|
 |https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg|
-|https://pbs.twimg.com/media/EKyNK0-WoAMDou3.jpg|
-|https://pbs.twimg.com/media/EKyHOyZVUAE3GX6.jpg|
 +-----------------------------------------------+
 ```
 
-### Python DF
+## Filter tweets
 
-```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.imageUrls().show(5, False)
-```
-
-**Output**:
-```
-+-----------------------------------------------+
-|image_url                                      |
-+-----------------------------------------------+
-|https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg|
-|https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg|
-|https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg|
-|https://pbs.twimg.com/media/EKyNK0-WoAMDou3.jpg|
-|https://pbs.twimg.com/media/EKyHOyZVUAE3GX6.jpg|
-+-----------------------------------------------+
-```
-## Extract Media Urls
-
-Single-column DataFrame containing animated gif urls, image urls, and video urls.
-### Scala DF
+Filters return the original DataFrame, with all its columns, minus the tweets
+they remove. Combine them with each other or with any extraction method:
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.mediaUrls.show(5, false)
+big.removeRetweets.removeSensitive.hashtags
 ```
-
-**Output**:
-```
-+-----------------------------------------------+
-|image_url                                      |
-+-----------------------------------------------+
-|https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg|
-|https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg|
-|https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg|
-|https://pbs.twimg.com/media/EKyNK0-WoAMDou3.jpg|
-|https://pbs.twimg.com/media/EKyHOyZVUAE3GX6.jpg|
-+-----------------------------------------------+
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.mediaUrls().show(5, False)
+big.removeRetweets().removeSensitive().hashtags()
 ```
 
-**Output**:
-```
-+-----------------------------------------------+
-|image_url                                      |
-+-----------------------------------------------+
-|https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg|
-|https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg|
-|https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg|
-|https://pbs.twimg.com/media/EKyNK0-WoAMDou3.jpg|
-|https://pbs.twimg.com/media/EKyHOyZVUAE3GX6.jpg|
-+-----------------------------------------------+
-```
+### Remove retweets
 
-## Extract Video Urls
-
-Single-column DataFrame containing video urls.
-
-### Scala DF
+Removes retweets. Quote tweets and replies are kept.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.videoUrls.show(5, false)
+big.count()                // 500
+big.removeRetweets.count() // 230
 ```
-
-**Output**:
-```
-+---------------------------------------------------------------------------------------------------+
-|video_url                                                                                          |
-+---------------------------------------------------------------------------------------------------+
-|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/pl/mLQJE9rIBSE6DaQ_.m3u8?tag=10        |
-|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/vid/460x258/o5wbkNtC_yVBiGvM.mp4?tag=10|
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/pl/1LRDIgIbWofMDpOa.m3u8?tag=10        |
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/vid/360x638/KrMl6qgy_8ugHBW-.mp4?tag=10|
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/vid/320x568/lMOyqZH6fnCoDGzI.mp4?tag=10|
-+---------------------------------------------------------------------------------------------------+
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.videoUrls().show(5, False)
+big.count()                   # 500
+big.removeRetweets().count()  # 230
 ```
 
-**Output**:
-```
-+---------------------------------------------------------------------------------------------------+
-|video_url                                                                                          |
-+---------------------------------------------------------------------------------------------------+
-|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/pl/mLQJE9rIBSE6DaQ_.m3u8?tag=10        |
-|https://video.twimg.com/ext_tw_video/1201113203125583872/pu/vid/460x258/o5wbkNtC_yVBiGvM.mp4?tag=10|
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/pl/1LRDIgIbWofMDpOa.m3u8?tag=10        |
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/vid/360x638/KrMl6qgy_8ugHBW-.mp4?tag=10|
-|https://video.twimg.com/ext_tw_video/1200729524045901825/pu/vid/320x568/lMOyqZH6fnCoDGzI.mp4?tag=10|
-+---------------------------------------------------------------------------------------------------+
-```
+### Remove sensitive tweets
 
-## Remove Sensitive Tweets
-
-Filters outs tweets labeled as sensitive.
-
-### Scala DF
+Removes tweets that Twitter flagged as `possibly_sensitive`, and, for v1.1,
+retweets of flagged tweets. Tweets flagged `false`, or without the flag, are
+kept.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.removeSensitive.count()
+big.removeSensitive.count() // 480
 ```
-
-**Output**:
-```
-res0: Long = 246
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.removeSensitive().count()
+big.removeSensitive().count()  # 480
 ```
 
-**Output**:
-```
-246
-```
+### Remove tweets from non-verified users
 
-## Remove Retweets
-
-Filters out retweets.
-
-### Scala DF
+Keeps only tweets from verified accounts.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.removeRetweets.count()
+big.removeNonVerified.count() // 5
 ```
-
-**Output**:
-```
-res0: Long = 230
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.removeRetweets().count()
+big.removeNonVerified().count()  # 5
 ```
 
-**Output**:
-```
-230
-```
+Twitter changed what "verified" means in 2023, when the blue check became
+part of a paid subscription. For data collected after that, `verified` may
+not mean what you expect.
 
-## Remove Non-verified User Tweets
+## Most retweeted tweets
 
-Filters out tweets from non-verified users.
-
-### Scala DF
+The tweets in your data that were retweeted the most, with the highest
+retweet count seen for each, most retweeted first. Only tweets that appear as
+retweets in your data are included. The count is Twitter's total at
+collection time, so it includes retweets outside your dataset.
 
 ```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.removeNonVerified.count()
+big.mostRetweeted.show(5, false)
 ```
-
-**Output**:
-```
-res0: Long = 5
-```
-
-### Python DF
 
 ```python
-from twut import *
-
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
-
-df.removeNonVerified().count()
+big.mostRetweeted().show(5, False)
 ```
 
-**Output**:
-```
-5
-```
-
-## Most Retweeted Tweets
-
-Returns the tweet ids and counts of retweets.
-
-### Scala DF
-
-```scala
-import io.archivesunleashed._
-
-val tweets = "src/test/resources/500-sample.jsonl"
-val df = spark.read.json(tweets)
-
-df.mostRetweeted.show()
-```
-
-**Output**:
 ```
 +-------------------+-----------------+
-|           tweet_id|max_retweet_count|
+|tweet_id           |max_retweet_count|
 +-------------------+-----------------+
-|1201234022145437696|            64427|
-|1194600053614112768|            58829|
-|1201289894859071489|            54409|
-|1200990415089876992|            50610|
-|1201113417790058499|            49578|
-|1200981070482722818|            36727|
-|1200955271771803654|            29674|
-|1201456015117619200|            26587|
-|1201328920441675776|            21780|
-|1201154033337163776|            19496|
-|1201383810979336192|            18472|
-|1201207597879169024|            14524|
-|1201211478684028929|            14001|
-|1201070720073101313|            12613|
-|1201143076099645442|            12595|
-|1200627542744547328|            12328|
-|1201282195987390464|            12319|
-|1201504825223131139|            11998|
-|1201292523584421888|            11718|
-|1201501335956254720|            11422|
+|1201234022145437696|64427            |
+|1194600053614112768|58829            |
+|1201289894859071489|54409            |
+|1200990415089876992|50610            |
+|1201113417790058499|49578            |
 +-------------------+-----------------+
 ```
 
-### Python DF
+## When fields are missing
 
-```python
-from twut import *
+Spark builds a DataFrame's columns from the fields that appear in the data,
+so a dataset in which no tweet has a hashtag has no hashtag field at all.
+twut handles this as follows:
 
-path = "src/test/resources/500-sample.jsonl"
-df = spark.read.json(path)
+- `hashtags`, `urls`, and the media URL methods return an empty DataFrame
+  with the usual columns.
+- The filters skip any check whose field is absent. For example,
+  `removeRetweets` on data with no retweets returns every tweet.
+- `userInfo` and `text` raise an error, because a tweet dataset without user
+  or text fields usually means the wrong data was loaded.
 
-df.mostRetweeted().show()
-```
+## Work with results
 
-**Output**:
-```
-+-------------------+-----------------+
-|           tweet_id|max_retweet_count|
-+-------------------+-----------------+
-|1201234022145437696|            64427|
-|1194600053614112768|            58829|
-|1201289894859071489|            54409|
-|1200990415089876992|            50610|
-|1201113417790058499|            49578|
-|1200981070482722818|            36727|
-|1200955271771803654|            29674|
-|1201456015117619200|            26587|
-|1201328920441675776|            21780|
-|1201154033337163776|            19496|
-|1201383810979336192|            18472|
-|1201207597879169024|            14524|
-|1201211478684028929|            14001|
-|1201070720073101313|            12613|
-|1201143076099645442|            12595|
-|1200627542744547328|            12328|
-|1201282195987390464|            12319|
-|1201504825223131139|            11998|
-|1201292523584421888|            11718|
-|1201501335956254720|            11422|
-+-------------------+-----------------+
-```
+`show(n, false)` (Scala) or `show(n, False)` (Python) prints the first `n`
+rows without truncating long values. Pass `true`/`True` to truncate them.
 
-## Work with DataFrame Results
-
-Most script snippets in the documentation end with `.show(20, false)` (in Scala) and `.show(20, False)` (in Python). This prints a table of results with 20 rows and _doesn't_ truncate the columns (the `false` or `False`). You can change the second parameter to `true` (Scala) or `True` (Python) if the columns get too wide for better display. If you want more or fewer results, change the first number.
-
-## Scala
-
-If you want to return a set of results, the counterpart of `.take(10)` with RDDs is `.head(10)`.
-So, something like (in Scala):
+To bring rows back to the console, use `head(n)`:
 
 ```scala
-  df.ids
-  // more transformations here...
-  .head(10)
+val firstIds = df.ids.head(3)
+// Array([1201505319257403392], [1201505319282565121], [1201505319257608197])
 ```
 
-In the Scala console, the results are automatically assigned to a variable, like the following:
+```python
+first_ids = df.ids().head(3)
+# [Row(id_str='1201505319257403392'), Row(id_str='1201505319282565121'), Row(id_str='1201505319257608197')]
+```
+
+`collect()` returns _every_ row. On a large dataset that can be more than
+your machine's memory, so write large results to disk instead:
 
 ```scala
-res1: Array[org.apache.spark.sql.Row] = Array(...)
+df.hashtags.write.option("header", "true").csv("/path/to/output/")
 ```
 
-Scala automatically numbers the variables, starting at 0, so that the number will increment with each statement.
-You can then manipulate the variable, for example `res0(0)` to access the first element in the array.
+```python
+df.hashtags().write.csv("/path/to/output/", header=True)
+```
 
-Don't like the variable name Scala gives you?
+The path is a directory, not a file: Spark writes one part file per
+partition. For small results, add `.coalesce(1)` before `.write` to get a
+single file.
 
-You can do something like this:
+To keep results for further processing, write Parquet instead. It keeps
+column names and types, and Spark in either language can read it back:
 
 ```scala
-val r = df.ids
-  // more transformations here...
-  .head(10)
+df.hashtags.write.parquet("/path/to/output/")
+val hashtags = spark.read.parquet("/path/to/output/")
 ```
-
-Scala assigns the results to `r` is this case, which you can then subsequently manipulate, like `r(0)` to access the first element.
-
-If you want _all_ results, replace `.take(10)` with `.collect()`.
-This will return _all_ results to the console.
-
-**WARNING**: Be careful with `.collect()`! If your results contain ten million records, TWUT will try to return _all of them_  to your console (on your physical machine).
-Most likely, your machine won't have enough memory!
-
-Alternatively, if you want to save the results to disk, replace `.show(20, false)` with the following:
-
-```scala
-  .write.csv("/path/to/export/directory/")
-```
-
-Replace `/path/to/export/directory/` with your desired location.
-Note that this is a _directory_, not a _file_.
-
-Depending on your intended use of the output, you may want to include headers in the CSV file, in which case:
-
-```scala
-  .write.option("header","true").csv("/path/to/export/directory/")
-```
-
-If you want to store the results with the intention to read the results back later for further processing, then use Parquet format:
-
-```scala
-  .write.parquet("/path/to/export/directory/")
-```
-
-Replace `/path/to/export/directory/` with your desired location.
-Note that this is a _directory_, not a _file_.
-
-Later, as in a completely separate session, you can read the results back in and continuing processing, as follows:
-
-```
-val results = spark.read.parquet("/path/to/export/directory/")
-
-results.show(20, false)
-```
-
-Parquet encodes metadata such as the schema and column types, so you can pick up exactly where you left off.
-Note that this works even across languages (e.g., export to Parquet from Scala, read back in Python) or any system that supports Parquet.
-
-## Python
-
-If you want to return a set of results, the counterpart of `.take(10)` with RDDs is `.head(10)`.
-So, something like (in Python):
 
 ```python
-  df.ids()
-  # more transformations here...
-  .head(10)
+df.hashtags().write.parquet("/path/to/output/")
+hashtags = spark.read.parquet("/path/to/output/")
 ```
 
-In the PySpark console, the results are returned as a List of rows, like the following:
+## Upgrading from 1.1.0
 
-```
-[Row(id_str='1201505319257403392'), Row(id_str='1201505319282565121'), Row(id_str='1201505319257608197'), Row(id_str='1201505319261655041'), Row(id_str='1201505319261597696'), Row(id_str='1201505319274332165'), Row(id_str='1201505319261745152'), Row(id_str='1201505319270146049'), Row(id_str='1201505319286755328'), Row(id_str='1201505319286984705')]
-```
+The next release changes some results:
 
-You can assign the tranformations to a variable, like this:
-
-```python
-tweet_ids = df.ids()
-  # more transformations here...
-  .head(10)
-```
-
-If you want _all_ results, replace `.head(10)` with `.collect()`.
-This will return _all_ results to the console.
-
-**WARNING**: Be careful with `.collect()`! If your results contain ten million records, TWUT will try to return _all of them_  to your console (on your physical machine).
-Most likely, your machine won't have enough memory!
-
-Alternatively, if you want to save the results to disk, replace `.show(20, false)` with the following:
-
-```python
-tweet_ids.write.csv("/path/to/export/directory/")
-```
-
-Replace `/path/to/export/directory/` with your desired location.
-Note that this is a _directory_, not a _file_.
-
-Depending on your intended use of the output, you may want to include headers in the CSV file, in which case:
-
-```python
-tweet_ids.write.csv("/path/to/export/directory/", header=True)
-```
-
-If you want to store the results with the intention to read the results back later for further processing, then use Parquet format:
-
-```python
-tweet_ids.write.parquet("/path/to/export/directory/")
-```
-
-Replace `/path/to/export/directory/` with your desired location.
-Note that this is a _directory_, not a _file_.
-
-Later, as in a completely separate session, you can read the results back in and continue processing, as follows:
-
-```python
-tweet_ids = spark.read.parquet("/path/to/export/directory/")
-
-tweet_ids.show(20, false)
-```
-
-Parquet encodes metadata such as the schema and column types, so you can pick up exactly where you left off.
-Note that this works even across languages (e.g., export to Parquet from Scala, read back in Python) or any system that supports Parquet.
+- `urls` returns two columns, `url` and `url_type`, instead of one.
+- `removeSensitive` now keeps tweets flagged `possibly_sensitive: false`.
+  Previously it removed them, so it now keeps many more tweets (480 of 500 in
+  the sample, up from 246).
+- `userInfo` and `text` raise an error when their fields are missing, instead
+  of returning an empty DataFrame.
+- For v2 data, `ids` returns an `id` column, and `removeRetweets`,
+  `removeSensitive`, and `removeNonVerified` work; all four failed before.
+  `removeRetweets` keeps quote tweets and replies.
+- For v2 data, `videoUrls` returns each video's variant URLs and
+  `animatedGifUrls` returns preview image URLs. Both previously returned
+  nothing useful.
+- twut is now built against Spark 3.5 and needs Java 11 or 17.
