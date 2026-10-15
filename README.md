@@ -8,9 +8,18 @@ An open-source toolkit for analyzing Twitter data with Apache Spark, from Scala
 or Python.
 
 twut adds methods to Spark DataFrames for common tasks with tweet
-collections: extracting IDs, text, users, hashtags, URLs, and media URLs;
-filtering out retweets, sensitive tweets, or non-verified users; and finding
-the most retweeted tweets.
+collections:
+
+- **A clean tweets table:** full, untruncated text, timestamps, tweet type
+  (original, retweet, quote, reply), and engagement counts.
+- **Extraction:** IDs, text, users, hashtags, URLs, and image, video, and
+  GIF URLs, each tagged with its tweet's ID so results can be joined.
+- **Networks:** mentions, retweets, quotes, and replies between users, as a
+  weighted graph you can export to GraphML for Gephi.
+- **Filtering:** duplicates, retweets, sensitive tweets, and non-verified
+  users.
+- **Rankings:** the most retweeted, liked, and quoted tweets, the most active
+  and most mentioned users, and the most linked websites.
 
 It works with line-oriented JSON from the Twitter v1.1 API, and with
 flattened line-oriented JSON from the Twitter v2 API (as produced by
@@ -55,13 +64,19 @@ df.hashtags.show(10, false)
 
 ### PySpark (Python)
 
-The Python API is a separate ZIP file and doesn't need the JAR. Download
-`twut.zip` from the
+The Python API calls twut's Scala code, so PySpark needs both the JAR and
+the Python ZIP. Download `twut.zip` from the
 [latest release](https://github.com/archivesunleashed/twut/releases) and pass
-it in:
+both in:
 
 ```
-$ pyspark --py-files /path/to/twut.zip
+$ pyspark --packages "io.archivesunleashed:twut:1.1.0" --py-files /path/to/twut.zip
+```
+
+Or, with both files downloaded:
+
+```
+$ pyspark --jars /path/to/twut-1.1.0-fatjar.jar --py-files /path/to/twut.zip
 ```
 
 Then:
@@ -101,9 +116,11 @@ This runs the Scala tests and produces:
 Spark and Scala are `provided` dependencies, so neither JAR bundles them;
 your Spark installation supplies them at runtime.
 
-To run the Python tests, install PySpark and pytest, then:
+To run the Python tests, build the JAR first (the tests load it from
+`target/`), then install PySpark and pytest:
 
 ```
+$ mvn clean package
 $ pip install pyspark==3.5.9 pytest
 $ pytest src/test/python
 ```
