@@ -1,0 +1,69 @@
+# CI for the Forgejo runner. Forgejo uses .forgejo/workflows/ when it exists,
+# so the GitHub workflows in .github/workflows/ are left for the upstream repo.
+#
+# Jobs run in a plain Debian container (the runner's "docker" label), so each
+# job installs what it needs instead of relying on a preinstalled image.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: docker
+    container:
+      image: node:20-bookworm
+    strategy:
+      matrix:
+        java: ['11', '17']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Install Maven and Python
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends maven python3-venv
+      - name: Build and run Scala tests
+        run: mvn -B package
+      - name: Coverage summary
+        run: |
+          awk -F, 'NR > 1 {
+              im += $4; ic += $5; bm += $6; bc += $7; lm += $8; lc += $9
+            } END {
+              printf "Scala coverage: lines %.1f%%, branches %.1f%%, instructions %.1f%%\n",
+                100 * lc / (lm + lc), 100 * bc / (bm + bc), 100 * ic / (im + ic)
+            }' target/site/jacoco/jacoco.csv
+      - name: Run Python tests
+        if: matrix.java == '17'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q pyspark==3.5.9 pytest
+          /tmp/venv/bin/pytest src/test/python
+
+  formatting:
+    runs-on: docker
+    container:
+      image: node:20-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install formatters
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3-venv
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q black==25.1.0 isort==9.0.1
+          curl -fsSL -o /usr/local/bin/scalafmt \
+            https://github.com/scalameta/scalafmt/releases/download/v3.7.7/scalafmt-linux-glibc
+          chmod +x /usr/local/bin/scalafmt
+      - name: Check Scala formatting
+        run: scalafmt --test
+      - name: Check Python formatting
+        run: |
+          /tmp/venv/bin/isort -c src/main/python src/test/python
+          /tmp/venv/bin/black --check -q src/main/python src/test/python
