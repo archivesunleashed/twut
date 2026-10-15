@@ -20,10 +20,11 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.name>${project.artifactId}</project.name>
-    <scala.version>2.12.10</scala.version>
+    <scala.version>2.12.18</scala.version>
     <scala.binary.version>2.12</scala.binary.version>
     <hadoop.version>2.7.4</hadoop.version>
-    <spark.version>3.3.3</spark.version>
+    <spark.version>3.5.9</spark.version>
+    <jackson.version>2.15.2</jackson.version>
     <github.global.server>github</github.global.server>
     <license.plugin.version>3.0</license.plugin.version>
     <release.plugin.version>2.5.2</release.plugin.version>
@@ -313,6 +314,17 @@
       </plugin>
     </plugins>
   </reporting>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Align with the Jackson version Spark is built against; Avro otherwise pulls in an older jackson-core. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-core</artifactId>
+        <version>${jackson.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
