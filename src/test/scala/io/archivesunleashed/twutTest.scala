@@ -340,7 +340,7 @@ class TwutTest extends FunSuite with BeforeAndAfter {
     val removeSensitiveTest = tweetsDF.removeSensitive
 
     assert(tweetsDF.count == 500)
-    assert(removeSensitiveTest.count == 246)
+    assert(removeSensitiveTest.count == 480)
   }
 
   test("Remove Retweets") {
@@ -367,6 +367,60 @@ class TwutTest extends FunSuite with BeforeAndAfter {
 
     assert(tweetsDF.count == 500)
     assert(removeNonVerifiedTest.count == 5)
+  }
+
+  test("ID Extraction v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    val idsTest = tweetsDF.ids
+      .orderBy(desc("id"))
+      .head(1)
+    assert(idsTest.size == 1)
+    assert("1585991631823683588" == idsTest(0).get(0))
+  }
+
+  test("User Info Extraction v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    val columns = tweetsDF.userInfo.columns
+    assert(columns.contains("id"))
+    assert(columns.contains("username"))
+    assert(columns.contains("verified"))
+  }
+
+  test("Text Extraction v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    val textDF = tweetsDF.text
+    assert(textDF.columns.sameElements(Array("text")))
+    assert(textDF.count == 10)
+  }
+
+  test("Remove Retweets v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    assert(tweetsDF.count == 10)
+    assert(tweetsDF.removeRetweets.count == 2)
+    // v2 detection must not depend on media being present.
+    assert(tweetsDF.drop("attachments").removeRetweets.count == 2)
+  }
+
+  test("Remove Sensitive Tweets v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    assert(tweetsDF.removeSensitive.count == 10)
+  }
+
+  test("Remove non-verified user tweets v2") {
+    val spark = SparkSession.builder().master("local").getOrCreate()
+    val tweetsDF = spark.read.json(v2Tweets)
+
+    assert(tweetsDF.removeNonVerified.count == 0)
   }
 
   after {

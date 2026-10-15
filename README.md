@@ -8,7 +8,7 @@ An open-source toolkit for analyzing line-oriented JSON data from the Twitter v1
 
 ## Dependencies
 
-- Java 8 or 11
+- Java 11 or 17
 - Python 3
 - [Apache Spark](https://spark.apache.org/downloads.html)
 

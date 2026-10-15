@@ -19,7 +19,16 @@ package io
 import scala.util.Try
 import org.apache.spark.SparkContext
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{array_contains, col, desc, explode, max}
+import org.apache.spark.sql.functions.{
+  array_contains,
+  coalesce,
+  col,
+  desc,
+  explode,
+  lit,
+  max,
+  not
+}
 import org.apache.spark.sql.types.{StructField, StructType}
 
 /**
@@ -37,23 +46,31 @@ package object archivesunleashed {
     private def hasColumn(column: String): Boolean =
       Try(df.col(column)).isSuccess
 
-    /** Checks if v2 data exists (like the "attachments" column).
-
+    /** Checks if the DataFrame contains flattened Twitter v2 data.
+      *
+      * Every flattened v2 tweet has "author_id" and "edit_history_tweet_ids",
+      * so detection does not depend on the presence of media.
+      *
       * @return boolean.
       */
-    private def isV2Data: Boolean = {
-      Try(hasColumn("attachments.media") || hasColumn("attachments.media_keys"))
-        .getOrElse(false)
-    }
+    private def isV2Data: Boolean =
+      hasColumn("author_id") ||
+        hasColumn("edit_history_tweet_ids") ||
+        hasColumn("attachments.media") ||
+        hasColumn("attachments.media_keys")
 
     /** Creates a DataFrame of Tweet IDs.
+      *
+      * Handles both v1 ("id_str") and v2 ("id") Twitter data.
       *
       * @return a single-column DataFrame containing Twitter IDs.
       */
     def ids: DataFrame = {
-      df.select(
-        "id_str"
-      )
+      if (isV2Data) {
+        df.select("id")
+      } else {
+        df.select("id_str")
+      }
     }
 
     /** Creates a DataFrame of the BCP 47 language identifier corresponding
@@ -113,21 +130,16 @@ package object archivesunleashed {
 
     /** Creates a DataFrame of Tweet text.
       *
-      * Handles both v1 and v2 Twitter data by checking for the appropriate text fields.
+      * Handles both v1 and flattened v2 Twitter data; both keep the text in
+      * top-level "full_text" and/or "text" fields.
       *
       * @return a single column or two columns (text, and full-text) containing Tweet text.
       */
     def text: DataFrame = {
-      val columnsV1 = Seq("full_text", "text")
-      val columnsV2 = Seq("data.full_text", "data.text")
+      val existingColumns = Seq("full_text", "text").filter(hasColumn)
 
-      val existingColumnsV1 = columnsV1.filter(hasColumn)
-      val existingColumnsV2 = columnsV2.filter(hasColumn)
-
-      if (existingColumnsV1.nonEmpty) {
-        df.select(existingColumnsV1.map(df.col): _*)
-      } else if (existingColumnsV2.nonEmpty) {
-        df.select(existingColumnsV2.map(df.col): _*)
+      if (existingColumns.nonEmpty) {
+        df.select(existingColumns.map(df.col): _*)
       } else {
         df.sparkSession.emptyDataFrame
       }
@@ -323,24 +335,41 @@ package object archivesunleashed {
         .union(animatedGifUrls)
     }
 
-    /** Creates a DataFrame that filters out sensitives tweets.
+    /** Creates a DataFrame that filters out sensitive tweets.
+      *
+      * A tweet is removed if it, or the tweet it retweets (v1), is flagged
+      * "possibly_sensitive". Tweets where the flag is false or absent are kept.
       *
       * @return original DataFrame with sensitive tweets removed.
       */
     def removeSensitive: DataFrame = {
-      df.filter(col("possibly_sensitive").isNull)
-        .filter(col("retweeted_status.possibly_sensitive").isNull)
+      Seq("possibly_sensitive", "retweeted_status.possibly_sensitive")
+        .filter(hasColumn)
+        .foldLeft(df) { (filtered, column) =>
+          filtered.filter(not(coalesce(col(column), lit(false))))
+        }
     }
 
     /** Creates a DataFrame that filters out retweets.
+      *
+      * Quotes and replies are kept; only retweets are removed.
       *
       * @return original DataFrame with retweets removed.
       */
     def removeRetweets: DataFrame = {
       if (isV2Data) {
-        df.filter(col("data.referenced_tweets").isNull)
-      } else {
+        if (hasColumn("referenced_tweets")) {
+          df.filter(
+            col("referenced_tweets").isNull
+              || !array_contains(col("referenced_tweets.type"), "retweeted")
+          )
+        } else {
+          df
+        }
+      } else if (hasColumn("retweeted_status")) {
         df.filter(col("retweeted_status").isNull)
+      } else {
+        df
       }
     }
 
@@ -349,7 +378,11 @@ package object archivesunleashed {
       * @return original DataFrame with non-verified users' tweets removed.
       */
     def removeNonVerified: DataFrame = {
-      df.filter(col("user.verified") === true)
+      if (isV2Data) {
+        df.filter(col("author.verified") === true)
+      } else {
+        df.filter(col("user.verified") === true)
+      }
     }
 
     /** Extracts the most retweeted tweet IDs and their counts.

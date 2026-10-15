@@ -1,4 +1,4 @@
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import DataFrame
 from pyspark.sql.functions import array_contains, col, desc, explode, max
 from pyspark.sql.types import StructType
 from pyspark.sql.utils import AnalysisException
@@ -14,15 +14,34 @@ def has_column(df: DataFrame, column_name: str) -> bool:
 
 
 def is_v2_data(df: DataFrame) -> bool:
-    """Check if v2 data exists (e.g., 'attachments.media' or 'attachments.media_keys')."""
-    return has_column(df, "attachments.media") or has_column(
-        df, "attachments.media_keys"
+    """
+    Check if the DataFrame contains flattened Twitter v2 data.
+
+    Every flattened v2 tweet has "author_id" and "edit_history_tweet_ids",
+    so detection does not depend on the presence of media.
+    """
+    return any(
+        has_column(df, column)
+        for column in [
+            "author_id",
+            "edit_history_tweet_ids",
+            "attachments.media",
+            "attachments.media_keys",
+        ]
     )
 
 
+def empty_dataframe(df: DataFrame) -> DataFrame:
+    """Return an empty DataFrame with no columns."""
+    return df.sparkSession.createDataFrame([], StructType([]))
+
+
 def ids(df: DataFrame) -> DataFrame:
-    """Creates a DataFrame of Tweet IDs."""
-    return df.select("id_str")
+    """Creates a DataFrame of Tweet IDs (v1 "id_str", v2 "id")."""
+    if is_v2_data(df):
+        return df.select("id")
+    else:
+        return df.select("id_str")
 
 
 def language(df: DataFrame) -> DataFrame:
@@ -31,9 +50,6 @@ def language(df: DataFrame) -> DataFrame:
     to the machine-detected language.
     """
     return df.select("lang")
-
-
-from pyspark.sql import DataFrame, SparkSession
 
 
 def userInfo(df: DataFrame) -> DataFrame:
@@ -57,10 +73,10 @@ def userInfo(df: DataFrame) -> DataFrame:
         "author.favourites_count",
         "author.public_metrics.followers_count",
         "author.public_metrics.following_count",
-        "author.id_str",
+        "author.id",
         "author.location",
         "author.name",
-        "author.screen_name",
+        "author.username",
         "author.public_metrics.tweet_count",
         "author.verified",
     ]
@@ -73,29 +89,24 @@ def userInfo(df: DataFrame) -> DataFrame:
     elif existing_columns_v2:
         return df.select(*existing_columns_v2)
     else:
-        spark = SparkSession.builder.getOrCreate()
-        return spark.createDataFrame([], df.schema)
+        return empty_dataframe(df)
 
 
 def text(df: DataFrame) -> DataFrame:
     """
     Creates a DataFrame of Tweet text.
 
-    Handles both v1 and v2 Twitter data by checking for the appropriate text fields.
+    Handles both v1 and flattened v2 Twitter data; both keep the text in
+    top-level "full_text" and/or "text" fields.
     """
-    columns_v1 = ["full_text", "text"]
-    columns_v2 = ["data.full_text", "data.text"]
+    existing_columns = [
+        column for column in ["full_text", "text"] if has_column(df, column)
+    ]
 
-    existing_columns_v1 = [col for col in columns_v1 if has_column(df, col)]
-    existing_columns_v2 = [col for col in columns_v2 if has_column(df, col)]
-
-    if existing_columns_v1:
-        return df.select(*existing_columns_v1)
-    elif existing_columns_v2:
-        return df.select(*existing_columns_v2)
+    if existing_columns:
+        return df.select(*existing_columns)
     else:
-        spark = SparkSession.builder.getOrCreate()
-        return spark.createDataFrame([], StructType([]))
+        return empty_dataframe(df)
 
 
 def times(df: DataFrame) -> DataFrame:
@@ -120,8 +131,7 @@ def hashtags(df: DataFrame) -> DataFrame:
     elif existing_columns_v2:
         return df.select(explode(col(existing_columns_v2[0])).alias("hashtags"))
     else:
-        spark = SparkSession.builder.getOrCreate()
-        return spark.createDataFrame([], df.schema)
+        return empty_dataframe(df)
 
 
 def sources(df: DataFrame) -> DataFrame:
@@ -135,7 +145,13 @@ def urls(df: DataFrame) -> DataFrame:
     expandedUrls = df.select(
         explode(col("entities.urls.expanded_url")).alias("expanded_url")
     )
-    return tweetUrls.union(expandedUrls)
+    urls = tweetUrls.union(expandedUrls)
+    if has_column(df, "entities.urls.unshortened_url"):
+        unshortenedUrls = df.select(
+            explode(col("entities.urls.unshortened_url")).alias("unshortened_url")
+        )
+        urls = urls.union(unshortenedUrls)
+    return urls
 
 
 def animatedGifUrls(df: DataFrame) -> DataFrame:
