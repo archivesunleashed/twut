@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install scalafmt
+        uses: coursier/setup-action@v1
         with:
-          fetch-depth: 1
-      - name: Run scalafmt
-        uses: openlawteam/scalafmt-ci@v2
-        with:
-          args: '--list'
+          apps: scalafmt
+      - name: Check formatting
+        run: scalafmt --test

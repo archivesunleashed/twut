@@ -168,7 +168,9 @@ package object archivesunleashed {
       * @return a single-column DataFrame containing Hashtags.
       */
     def hashtags: DataFrame = {
-      Seq("entities.hashtags.text", "entities.hashtags.tag").find(hasColumn) match {
+      Seq("entities.hashtags.text", "entities.hashtags.tag").find(
+        hasColumn
+      ) match {
         case Some(field) => df.select(explode(col(field)).as("hashtags"))
         case None        => emptyStrings("hashtags")
       }
@@ -221,7 +223,9 @@ package object archivesunleashed {
     private def v1MediaUrls(mediaType: String, name: String): DataFrame = {
       if (hasColumn("extended_entities.media")) {
         df.where(array_contains(col("extended_entities.media.type"), mediaType))
-          .select(explode(col("extended_entities.media.media_url_https")).as(name))
+          .select(
+            explode(col("extended_entities.media.media_url_https")).as(name)
+          )
       } else {
         emptyStrings(name)
       }
@@ -277,7 +281,9 @@ package object archivesunleashed {
           emptyStrings("video_url")
         }
       } else if (hasColumn("attachments.media.variants")) {
-        v2Media("video").select(explode(col("media.variants.url")).as("video_url"))
+        v2Media("video").select(
+          explode(col("media.variants.url")).as("video_url")
+        )
       } else {
         emptyStrings("video_url")
       }

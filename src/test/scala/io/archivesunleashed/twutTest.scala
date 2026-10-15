@@ -392,7 +392,6 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
     assert(v2DF.drop("attachments").mediaUrls.count == 0)
   }
 
-
   test("Missing text and user fields throw") {
     val tweetsDF = spark.read.json(tweets)
 
