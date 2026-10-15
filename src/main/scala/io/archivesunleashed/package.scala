@@ -28,6 +28,7 @@ import org.apache.spark.sql.functions.{
   max,
   not
 }
+import org.apache.spark.sql.types.StringType
 
 /**
   * Package object which supplies implicits to augment generic DataFrames with twut-specific transformations.
@@ -88,6 +89,7 @@ package object archivesunleashed {
       * Handles both v1 and v2 Twitter data by checking the appropriate user information structures.
       *
       * @return a multi-column DataFrame containing Twitter user info.
+      * @throws IllegalArgumentException if neither v1 nor v2 user fields exist.
       */
     def userInfo: DataFrame = {
       val columnsV1 = Seq(
@@ -122,7 +124,9 @@ package object archivesunleashed {
       } else if (existingColumnsV2.nonEmpty) {
         df.select(existingColumnsV2.map(df.col): _*)
       } else {
-        df.sparkSession.emptyDataFrame
+        throw new IllegalArgumentException(
+          "userInfo: no user fields found; expected a v1 \"user\" or v2 \"author\" struct"
+        )
       }
     }
 
@@ -132,6 +136,7 @@ package object archivesunleashed {
       * top-level "full_text" and/or "text" fields.
       *
       * @return a single column or two columns (text, and full-text) containing Tweet text.
+      * @throws IllegalArgumentException if neither text field exists.
       */
     def text: DataFrame = {
       val existingColumns = Seq("full_text", "text").filter(hasColumn)
@@ -139,7 +144,9 @@ package object archivesunleashed {
       if (existingColumns.nonEmpty) {
         df.select(existingColumns.map(df.col): _*)
       } else {
-        df.sparkSession.emptyDataFrame
+        throw new IllegalArgumentException(
+          "text: no text fields found; expected \"full_text\" or \"text\""
+        )
       }
     }
 
@@ -156,54 +163,36 @@ package object archivesunleashed {
 
     /** Creates a DataFrame of Hashtags.
       *
-      * Handles both v1 and v2 Twitter data by checking for hashtags in the appropriate structures.
+      * Handles both v1 ("text") and v2 ("tag") hashtag entities.
       *
       * @return a single-column DataFrame containing Hashtags.
       */
     def hashtags: DataFrame = {
-      if (isV2Data) {
-        df.select(
-          explode(col("entities.hashtags.tag"))
-            .as("hashtags")
-        )
-      } else {
-        df.select(
-          explode(col("entities.hashtags.text"))
-            .as("hashtags")
-        )
+      Seq("entities.hashtags.text", "entities.hashtags.tag").find(hasColumn) match {
+        case Some(field) => df.select(explode(col(field)).as("hashtags"))
+        case None        => emptyStrings("hashtags")
       }
     }
 
     /** Creates a DataFrame of Urls.
       *
-      * @return a single-column DataFrame containg Urls.
+      * Each URL entity contributes one row per available form: the t.co
+      * "url", the "expanded_url", and (if present) the "unshortened_url".
+      * The "url_type" column says which form each row is.
+      *
+      * @return a two-column DataFrame of "url" and "url_type".
       */
     def urls: DataFrame = {
-      if (hasColumn("entities.urls.unshortened_url")) {
-        val tweetUrls = df.select(
-          explode(col("entities.urls.url"))
-            .as("url")
-        )
-        val expandedUrls = df.select(
-          explode(col("entities.urls.expanded_url"))
-            .as("expanded_url")
-        )
-        val unshrtnUrls = df.select(
-          explode(col("entities.urls.unshortened_url"))
-            .as("unshortened_url")
-        )
-        tweetUrls.unionAll(expandedUrls).unionAll(unshrtnUrls)
-      } else {
-        val tweetUrls = df.select(
-          explode(col("entities.urls.url"))
-            .as("url")
-        )
-        val expandedUrls = df.select(
-          explode(col("entities.urls.expanded_url"))
-            .as("expanded_url")
-        )
-        tweetUrls.union(expandedUrls)
-      }
+      Seq("url", "expanded_url", "unshortened_url")
+        .filter(field => hasColumn(s"entities.urls.$field"))
+        .map { field =>
+          df.select(
+            explode(col(s"entities.urls.$field")).as("url"),
+            lit(field).as("url_type")
+          )
+        }
+        .reduceOption(_ union _)
+        .getOrElse(emptyStrings("url", "url_type"))
     }
 
     /** Creates a DataFrame of tweet sources.
@@ -212,104 +201,85 @@ package object archivesunleashed {
       */
     def sources: DataFrame = df.select("source")
 
+    /** Returns an empty DataFrame of string columns, used when the field a
+      * method extracts is absent from the data.
+      */
+    private def emptyStrings(names: String*): DataFrame =
+      df.select(names.map(lit(null).cast(StringType).as(_)): _*)
+        .where(lit(false))
+
+    /** Media items attached to v2 tweets of the given type, one per row in a
+      * "media" column.
+      */
+    private def v2Media(mediaType: String): DataFrame =
+      df.select(explode(col("attachments.media")).as("media"))
+        .filter(col("media.type") === mediaType)
+
+    /** URLs from v1 "extended_entities" media, for tweets containing media of
+      * the given type.
+      */
+    private def v1MediaUrls(mediaType: String, name: String): DataFrame = {
+      if (hasColumn("extended_entities.media")) {
+        df.where(array_contains(col("extended_entities.media.type"), mediaType))
+          .select(explode(col("extended_entities.media.media_url_https")).as(name))
+      } else {
+        emptyStrings(name)
+      }
+    }
+
     /** Creates a DataFrame of animated GIF URLs.
       *
-      * Handles both v1 and v2 Twitter data by checking for animated GIFs in
-      * the appropriate structures.
+      * For v1 and v2 alike this is the GIF's preview image URL.
       *
       * @return a single-column DataFrame containing animated GIF URLs.
       */
     def animatedGifUrls: DataFrame = {
-      if (isV2Data) {
-        val explodedMedia = df
-          .withColumn("media_key", explode(col("attachments.media_keys")))
-          .withColumn("media", explode(col("attachments.media")))
-          .filter(col("media_key") === col("media.media_key"))
-
-        explodedMedia
-          .filter(col("media.type") === "animated_gif")
-          .select(col("media.url").alias("animated_gif_url"))
+      if (!isV2Data) {
+        v1MediaUrls("animated_gif", "animated_gif_url")
+      } else if (hasColumn("attachments.media.preview_image_url")) {
+        v2Media("animated_gif")
+          .select(col("media.preview_image_url").as("animated_gif_url"))
       } else {
-        df.where(
-            col("extended_entities").isNotNull
-              && col("extended_entities.media").isNotNull
-              && array_contains(
-                col("extended_entities.media.type"),
-                "animated_gif"
-              )
-          )
-          .select(
-            explode(col("extended_entities.media.media_url_https"))
-              .alias("animated_gif_url")
-          )
+        emptyStrings("animated_gif_url")
       }
     }
 
     /** Creates a DataFrame of image URLs.
       *
-      * Handles both v1 and v2 Twitter data by checking for the presence of media
-      * in the appropriate structures.
-      *
       * @return a single-column DataFrame containing image URLs.
       */
     def imageUrls: DataFrame = {
-      if (isV2Data) {
-        val explodedMedia = df
-          .withColumn("media_key", explode(col("attachments.media_keys")))
-          .withColumn("media", explode(col("attachments.media")))
-          .filter(col("media_key") === col("media.media_key"))
-
-        explodedMedia
-          .filter(col("media.type") === "photo")
-          .select(col("media.url").alias("image_url"))
+      if (!isV2Data) {
+        v1MediaUrls("photo", "image_url")
+      } else if (hasColumn("attachments.media.url")) {
+        v2Media("photo").select(col("media.url").as("image_url"))
       } else {
-        df.where(
-            col("extended_entities").isNotNull
-              && col("extended_entities.media").isNotNull
-              && array_contains(col("extended_entities.media.type"), "photo")
-          )
-          .select(
-            explode(col("extended_entities.media.media_url_https"))
-              .alias("image_url")
-          )
+        emptyStrings("image_url")
       }
     }
 
     /** Creates a DataFrame of video URLs.
       *
-      * Handles both v1 and v2 Twitter data by checking for video content in
-      * the appropriate structures.
+      * Returns every variant (bit rate / format) URL of each video.
       *
       * @return a single-column DataFrame containing video URLs.
       */
     def videoUrls: DataFrame = {
-      if (isV2Data) {
-        val explodedMedia = df
-          .withColumn("media_key", explode(col("attachments.media_keys")))
-          .withColumn("media", explode(col("attachments.media")))
-          .filter(col("media_key") === col("media.media_key"))
-
-        explodedMedia
-          .filter(col("media.type") === "video")
-          .select(col("media.url").alias("video_url"))
+      if (!isV2Data) {
+        if (hasColumn("extended_entities.media.video_info.variants")) {
+          df.where(array_contains(col("extended_entities.media.type"), "video"))
+            .select(
+              explode(col("extended_entities.media.video_info.variants"))
+                .as("variants")
+            )
+            .select(explode(col("variants.url")).as("video_url"))
+        } else {
+          emptyStrings("video_url")
+        }
+      } else if (hasColumn("attachments.media.variants")) {
+        v2Media("video").select(explode(col("media.variants.url")).as("video_url"))
       } else {
-        val videoUrlsV1 = df
-          .where(
-            col("extended_entities").isNotNull
-              && col("extended_entities.media").isNotNull
-              && col("extended_entities.media.video_info").isNotNull
-              && array_contains(col("extended_entities.media.type"), "video")
-          )
-          .select(
-            explode(col("extended_entities.media.video_info.variants"))
-              .alias("video_info")
-          )
-          .filter(col("video_info").isNotNull)
-          .select(explode(col("video_info")))
-          .withColumn("video_url", col("col.url"))
-          .drop(col("col"))
-
-        videoUrlsV1
+        emptyStrings("video_url")
       }
     }
 

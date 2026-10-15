@@ -36,3 +36,8 @@ def big_tweets(spark):
 @pytest.fixture(scope="session")
 def v2_tweets(spark):
     return spark.read.json(os.path.join(RESOURCES, "10-v2-sample.jsonl"))
+
+
+@pytest.fixture(scope="session")
+def v2_media(spark):
+    return spark.read.json(os.path.join(RESOURCES, "v2-media-sample.jsonl"))

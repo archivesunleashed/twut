@@ -363,7 +363,9 @@ df.hashtags().show()
 
 ## Extract Urls
 
-Single-column DataFrame containing urls.
+Two-column DataFrame containing urls. Each URL entity contributes one row per
+available form; `url_type` says which form the row is: `url` (the t.co link),
+`expanded_url`, or `unshortened_url` (when present in the data).
 
 ### Scala DF
 
@@ -378,12 +380,12 @@ df.urls.show(10, false)
 
 **Output**:
 ```
-+-----------------------------------------------------------+
-|url                                                        |
-+-----------------------------------------------------------+
-|https://t.co/hONLvNozJg                                    |
-|https://twitter.com/komsakaddams/status/1198868305668296705|
-+-----------------------------------------------------------+
++-----------------------------------------------------------+------------+
+|url                                                        |url_type    |
++-----------------------------------------------------------+------------+
+|https://t.co/hONLvNozJg                                    |url         |
+|https://twitter.com/komsakaddams/status/1198868305668296705|expanded_url|
++-----------------------------------------------------------+------------+
 ```
 
 ### Python DF
@@ -399,20 +401,20 @@ df.urls().show(10, False)
 
 **Output**:
 ```
-+-----------------------+
-|url                    |
-+-----------------------+
-|https://t.co/hONLvNozJg|
-|https://t.co/mI5HYXLXwy|
-|https://t.co/OLcG6Vu6dI|
-|https://t.co/6KANFBbSa2|
-|https://t.co/NRKfpoyubk|
-|https://t.co/K66y3z4o8U|
-|https://t.co/k0k7VndNzw|
-|https://t.co/Vf7qICr4v0|
-|https://t.co/fqRf3Og2qw|
-|https://t.co/kC3XMKWBR8|
-+-----------------------+
++-----------------------+--------+
+|url                    |url_type|
++-----------------------+--------+
+|https://t.co/hONLvNozJg|url     |
+|https://t.co/mI5HYXLXwy|url     |
+|https://t.co/OLcG6Vu6dI|url     |
+|https://t.co/6KANFBbSa2|url     |
+|https://t.co/NRKfpoyubk|url     |
+|https://t.co/K66y3z4o8U|url     |
+|https://t.co/k0k7VndNzw|url     |
+|https://t.co/Vf7qICr4v0|url     |
+|https://t.co/fqRf3Og2qw|url     |
+|https://t.co/kC3XMKWBR8|url     |
++-----------------------+--------+
 ```
 
 ## Extract Animated Gif Urls

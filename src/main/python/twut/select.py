@@ -1,6 +1,8 @@
+from functools import reduce
+
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import array_contains, col, desc, explode, max
-from pyspark.sql.types import StructType
+from pyspark.sql.functions import array_contains, col, desc, explode, lit, max
+from pyspark.sql.types import StringType
 from pyspark.sql.utils import AnalysisException
 
 
@@ -31,9 +33,14 @@ def is_v2_data(df: DataFrame) -> bool:
     )
 
 
-def empty_dataframe(df: DataFrame) -> DataFrame:
-    """Return an empty DataFrame with no columns."""
-    return df.sparkSession.createDataFrame([], StructType([]))
+def empty_strings(df: DataFrame, *names: str) -> DataFrame:
+    """
+    Return an empty DataFrame of string columns, used when the field a method
+    extracts is absent from the data.
+    """
+    return df.select(
+        *[lit(None).cast(StringType()).alias(name) for name in names]
+    ).where(lit(False))
 
 
 def ids(df: DataFrame) -> DataFrame:
@@ -89,7 +96,9 @@ def userInfo(df: DataFrame) -> DataFrame:
     elif existing_columns_v2:
         return df.select(*existing_columns_v2)
     else:
-        return empty_dataframe(df)
+        raise ValueError(
+            'userInfo: no user fields found; expected a v1 "user" or v2 "author" struct'
+        )
 
 
 def text(df: DataFrame) -> DataFrame:
@@ -106,7 +115,7 @@ def text(df: DataFrame) -> DataFrame:
     if existing_columns:
         return df.select(*existing_columns)
     else:
-        return empty_dataframe(df)
+        raise ValueError('text: no text fields found; expected "full_text" or "text"')
 
 
 def times(df: DataFrame) -> DataFrame:
@@ -118,20 +127,12 @@ def hashtags(df: DataFrame) -> DataFrame:
     """
     Creates a DataFrame of Hashtags.
 
-    Handles both v1 and v2 Twitter data by checking for hashtags in the appropriate structures.
+    Handles both v1 ("text") and v2 ("tag") hashtag entities.
     """
-    columns_v1 = ["entities.hashtags.text"]
-    columns_v2 = ["entities.hashtags.tag"]
-
-    existing_columns_v1 = [col for col in columns_v1 if has_column(df, col)]
-    existing_columns_v2 = [col for col in columns_v2 if has_column(df, col)]
-
-    if existing_columns_v1:
-        return df.select(explode(col(existing_columns_v1[0])).alias("hashtags"))
-    elif existing_columns_v2:
-        return df.select(explode(col(existing_columns_v2[0])).alias("hashtags"))
-    else:
-        return empty_dataframe(df)
+    for field in ["entities.hashtags.text", "entities.hashtags.tag"]:
+        if has_column(df, field):
+            return df.select(explode(col(field)).alias("hashtags"))
+    return empty_strings(df, "hashtags")
 
 
 def sources(df: DataFrame) -> DataFrame:
@@ -140,111 +141,92 @@ def sources(df: DataFrame) -> DataFrame:
 
 
 def urls(df: DataFrame) -> DataFrame:
-    """Creates a DataFrame of Urls."""
-    tweetUrls = df.select(explode(col("entities.urls.url")).alias("url"))
-    expandedUrls = df.select(
-        explode(col("entities.urls.expanded_url")).alias("expanded_url")
-    )
-    urls = tweetUrls.union(expandedUrls)
-    if has_column(df, "entities.urls.unshortened_url"):
-        unshortenedUrls = df.select(
-            explode(col("entities.urls.unshortened_url")).alias("unshortened_url")
+    """
+    Creates a DataFrame of Urls.
+
+    Each URL entity contributes one row per available form: the t.co "url",
+    the "expanded_url", and (if present) the "unshortened_url". The "url_type"
+    column says which form each row is.
+    """
+    frames = [
+        df.select(
+            explode(col(f"entities.urls.{field}")).alias("url"),
+            lit(field).alias("url_type"),
         )
-        urls = urls.union(unshortenedUrls)
-    return urls
+        for field in ["url", "expanded_url", "unshortened_url"]
+        if has_column(df, f"entities.urls.{field}")
+    ]
+    if not frames:
+        return empty_strings(df, "url", "url_type")
+    return reduce(DataFrame.union, frames)
+
+
+def _v2_media(df: DataFrame, media_type: str) -> DataFrame:
+    """Media items attached to v2 tweets of the given type, in a "media" column."""
+    return df.select(explode(col("attachments.media")).alias("media")).filter(
+        col("media.type") == media_type
+    )
+
+
+def _v1_media_urls(df: DataFrame, media_type: str, name: str) -> DataFrame:
+    """URLs from v1 "extended_entities" media, for tweets containing the given type."""
+    if not has_column(df, "extended_entities.media"):
+        return empty_strings(df, name)
+    return df.where(
+        array_contains(col("extended_entities.media.type"), media_type)
+    ).select(explode(col("extended_entities.media.media_url_https")).alias(name))
 
 
 def animatedGifUrls(df: DataFrame) -> DataFrame:
     """
     Creates a DataFrame of Animated GIF URLs.
 
-    Handles both v1 and v2 Twitter data by checking for animated GIFs in
-    the appropriate structures.
+    For v1 and v2 alike this is the GIF's preview image URL.
     """
-    if is_v2_data(df):
-        exploded_media = (
-            df.withColumn("media_key", explode(col("attachments.media_keys")))
-            .withColumn("media", explode(col("attachments.media")))
-            .filter(col("media_key") == col("media.media_key"))
-        )
-
-        return exploded_media.filter(col("media.type") == "animated_gif").select(
-            col("media.url").alias("animated_gif_url")
+    if not is_v2_data(df):
+        return _v1_media_urls(df, "animated_gif", "animated_gif_url")
+    elif has_column(df, "attachments.media.preview_image_url"):
+        return _v2_media(df, "animated_gif").select(
+            col("media.preview_image_url").alias("animated_gif_url")
         )
     else:
-        return df.where(
-            col("extended_entities").isNotNull()
-            & col("extended_entities.media").isNotNull()
-            & array_contains(col("extended_entities.media.type"), "animated_gif")
-        ).select(
-            explode(col("extended_entities.media.media_url_https")).alias(
-                "animated_gif_url"
-            )
-        )
+        return empty_strings(df, "animated_gif_url")
 
 
 def imageUrls(df: DataFrame) -> DataFrame:
-    """
-    Creates a DataFrame of image URLs.
-
-    Handles both v1 and v2 Twitter data by checking for the presence of media
-    in the appropriate structures.
-    """
-    if is_v2_data(df):
-        exploded_media = (
-            df.withColumn("media_key", explode(col("attachments.media_keys")))
-            .withColumn("media", explode(col("attachments.media")))
-            .filter(col("media_key") == col("media.media_key"))
-        )
-
-        return exploded_media.filter(col("media.type") == "photo").select(
-            col("media.url").alias("image_url")
-        )
+    """Creates a DataFrame of image URLs."""
+    if not is_v2_data(df):
+        return _v1_media_urls(df, "photo", "image_url")
+    elif has_column(df, "attachments.media.url"):
+        return _v2_media(df, "photo").select(col("media.url").alias("image_url"))
     else:
-        return df.where(
-            col("extended_entities").isNotNull()
-            & col("extended_entities.media").isNotNull()
-            & array_contains(col("extended_entities.media.type"), "photo")
-        ).select(
-            explode(col("extended_entities.media.media_url_https")).alias("image_url")
-        )
+        return empty_strings(df, "image_url")
 
 
 def videoUrls(df: DataFrame) -> DataFrame:
     """
     Creates a DataFrame of video URLs.
 
-    Handles both v1 and v2 Twitter data by checking for video content in
-    the appropriate structures.
+    Returns every variant (bit rate / format) URL of each video.
     """
-    if is_v2_data(df):
-        exploded_media = (
-            df.withColumn("media_key", explode(col("attachments.media_keys")))
-            .withColumn("media", explode(col("attachments.media")))
-            .filter(col("media_key") == col("media.media_key"))
-        )
-
-        return exploded_media.filter(col("media.type") == "video").select(
-            col("media.url").alias("video_url")
-        )
-    else:
+    if not is_v2_data(df):
+        if not has_column(df, "extended_entities.media.video_info.variants"):
+            return empty_strings(df, "video_url")
         return (
-            df.where(
-                col("extended_entities").isNotNull()
-                & col("extended_entities.media").isNotNull()
-                & col("extended_entities.media.video_info").isNotNull()
-                & array_contains(col("extended_entities.media.type"), "video")
-            )
+            df.where(array_contains(col("extended_entities.media.type"), "video"))
             .select(
                 explode(col("extended_entities.media.video_info.variants")).alias(
-                    "video_info"
+                    "variants"
                 )
             )
-            .filter(col("video_info").isNotNull())
-            .select(explode(col("video_info")))
-            .withColumn("video_url", col("col.url"))
-            .drop(col("col"))
+            .select(explode(col("variants.url")).alias("video_url"))
         )
+    elif has_column(df, "attachments.media.variants"):
+        return _v2_media(df, "video").select(
+            explode(col("media.variants.url")).alias("video_url")
+        )
+    else:
+        return empty_strings(df, "video_url")
 
 
 def mediaUrls(df: DataFrame) -> DataFrame:

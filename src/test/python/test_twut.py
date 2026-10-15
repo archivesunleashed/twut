@@ -1,3 +1,4 @@
+import pytest
 from pyspark.sql.functions import desc
 
 import twut  # noqa: F401  (adds the twut methods to DataFrame)
@@ -77,3 +78,41 @@ def test_remove_sensitive_v2(v2_tweets):
 
 def test_remove_non_verified_v2(v2_tweets):
     assert v2_tweets.removeNonVerified().count() == 0
+
+
+def test_media_urls_by_type_v2(v2_media):
+    assert [row[0] for row in v2_media.videoUrls().collect()] == [
+        "https://example.com/media/video2_480.mp4",
+        "https://example.com/media/video2.m3u8",
+    ]
+    assert [row[0] for row in v2_media.animatedGifUrls().collect()] == [
+        "https://example.com/media/gif3_thumb.jpg"
+    ]
+    assert [row[0] for row in v2_media.imageUrls().collect()] == [
+        "https://example.com/media/photo1.jpg"
+    ]
+    assert v2_media.mediaUrls().count() == 4
+
+
+def test_missing_fields_return_empty(tweets, v2_media):
+    v1 = tweets.drop("entities", "extended_entities")
+    assert v1.hashtags().columns == ["hashtags"]
+    assert v1.hashtags().count() == 0
+    assert v1.urls().columns == ["url", "url_type"]
+    assert v1.urls().count() == 0
+    assert v1.mediaUrls().count() == 0
+    assert v2_media.hashtags().count() == 0
+    assert v2_media.drop("attachments").mediaUrls().count() == 0
+
+
+def test_urls_have_type(tweets):
+    rows = tweets.urls().head(2)
+    assert [row["url_type"] for row in rows] == ["url", "expanded_url"]
+    assert rows[0]["url"] == "https://t.co/hONLvNozJg"
+
+
+def test_missing_text_and_user_fields_raise(tweets):
+    with pytest.raises(ValueError):
+        tweets.drop("text", "full_text").text()
+    with pytest.raises(ValueError):
+        tweets.drop("user").userInfo()

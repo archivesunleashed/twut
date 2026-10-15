@@ -28,6 +28,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   private val tweets = Resources.getResource("10-sample.jsonl").getPath
   private val bigTweets = Resources.getResource("500-sample.jsonl").getPath
   private val v2Tweets = Resources.getResource("10-v2-sample.jsonl").getPath
+  private val v2Media = Resources.getResource("v2-media-sample.jsonl").getPath
   private var spark: SparkSession = _
 
   override def beforeAll(): Unit = {
@@ -139,6 +140,8 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
     val urlsTest = tweetsDF.urls
       .head(2)
     assert(urlsTest.size == 2)
+    assert("url" == urlsTest(0).get(1))
+    assert("expanded_url" == urlsTest(1).get(1))
     assert("https://t.co/hONLvNozJg" == urlsTest(0).get(0))
     assert(
       "https://twitter.com/komsakaddams/status/1198868305668296705" == urlsTest(
@@ -352,4 +355,53 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
 
     assert(tweetsDF.removeNonVerified.count == 0)
   }
+
+  test("Video, GIF, and image Url Extraction v2") {
+    val tweetsDF = spark.read.json(v2Media)
+
+    assert(
+      tweetsDF.videoUrls.collect.map(_.getString(0)).toSeq == Seq(
+        "https://example.com/media/video2_480.mp4",
+        "https://example.com/media/video2.m3u8"
+      )
+    )
+    assert(
+      tweetsDF.animatedGifUrls.collect.map(_.getString(0)).toSeq == Seq(
+        "https://example.com/media/gif3_thumb.jpg"
+      )
+    )
+    assert(
+      tweetsDF.imageUrls.collect.map(_.getString(0)).toSeq == Seq(
+        "https://example.com/media/photo1.jpg"
+      )
+    )
+    assert(tweetsDF.mediaUrls.count == 4)
+  }
+
+  test("Missing fields return empty results") {
+    // Neither sample has hashtags; the v2 sample has no extended_entities.
+    val v1DF = spark.read.json(tweets).drop("entities", "extended_entities")
+    val v2DF = spark.read.json(v2Media)
+
+    assert(v1DF.hashtags.columns.sameElements(Array("hashtags")))
+    assert(v1DF.hashtags.count == 0)
+    assert(v1DF.urls.columns.sameElements(Array("url", "url_type")))
+    assert(v1DF.urls.count == 0)
+    assert(v1DF.mediaUrls.count == 0)
+    assert(v2DF.hashtags.count == 0)
+    assert(v2DF.drop("attachments").mediaUrls.count == 0)
+  }
+
+
+  test("Missing text and user fields throw") {
+    val tweetsDF = spark.read.json(tweets)
+
+    intercept[IllegalArgumentException] {
+      tweetsDF.drop("text", "full_text").text
+    }
+    intercept[IllegalArgumentException] {
+      tweetsDF.drop("user").userInfo
+    }
+  }
+
 }
