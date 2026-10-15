@@ -12,12 +12,6 @@ collections: extracting IDs, text, users, hashtags, URLs, and media URLs;
 filtering out retweets, sensitive tweets, or non-verified users; and finding
 the most retweeted tweets.
 
-```python
-df = spark.read.json("tweets.jsonl")
-
-df.removeRetweets().hashtags().groupBy("hashtags").count().orderBy("count", ascending=False).show()
-```
-
 It works with line-oriented JSON from the Twitter v1.1 API, and with
 flattened line-oriented JSON from the Twitter v2 API (as produced by
 `twarc2 flatten`). twut detects which one you have.
