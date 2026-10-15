@@ -19,7 +19,7 @@ package io.archivesunleashed
 import com.google.common.io.Resources
 import java.nio.file.{Files, Paths}
 import org.apache.spark.sql.{DataFrame, SparkSession}
-import org.apache.spark.sql.functions.desc
+import org.apache.spark.sql.functions.{col, desc, transform}
 import org.junit.runner.RunWith
 import org.scalatest.junit.JUnitRunner
 import org.scalatest.{BeforeAndAfterAll, FunSuite}
@@ -30,6 +30,10 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   private val bigTweets = Resources.getResource("500-sample.jsonl").getPath
   private val v2Tweets = Resources.getResource("10-v2-sample.jsonl").getPath
   private val v2Media = Resources.getResource("v2-media-sample.jsonl").getPath
+  private val v2Interactions =
+    Resources.getResource("v2-interactions-sample.jsonl").getPath
+  private val v1Unshortened =
+    Resources.getResource("v1-unshortened-sample.jsonl").getPath
   private var spark: SparkSession = _
 
   override def beforeAll(): Unit = {
@@ -506,4 +510,174 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       tweetsDF.drop("user").userInfo
     }
   }
+
+  // v2 quotes, replies, and long posts (synthetic fixture).
+
+  test("Tweets table v2 with quotes, replies, and long posts") {
+    val rows = read(v2Interactions).tweets
+      .collect()
+      .map(r => r.getAs[String]("id") -> r)
+      .toMap
+    val longText = rows("1").getAs[String]("text")
+
+    // Long posts use note_tweet, not the truncated text.
+    assert(!longText.endsWith("…"))
+    assert(longText.length == 360)
+    assert(rows("1").getAs[String]("tweet_type") == "original")
+    assert(rows("2").getAs[String]("tweet_type") == "quote")
+    assert(rows("2").getAs[String]("referenced_tweet_id") == "1")
+    assert(rows("3").getAs[String]("tweet_type") == "reply")
+    assert(rows("3").getAs[String]("referenced_tweet_id") == "2")
+    assert(rows("4").getAs[String]("referenced_tweet_id") == "98")
+    // Retweets of long posts get the retweeted post's note_tweet text.
+    assert(rows("5").getAs[String]("text") == s"RT @alice: $longText")
+  }
+
+  test("Interactions v2 with quotes and replies") {
+    val edges = read(v2Interactions).interactions
+      .collect()
+      .map(r =>
+        (
+          r.getAs[String]("id"),
+          r.getAs[String]("interaction_type"),
+          r.getAs[String]("target_author_id"),
+          r.getAs[String]("target_username")
+        )
+      )
+      .toSet
+    assert(
+      edges == Set(
+        ("1", "mention", "200", "bob"),
+        ("2", "quote", "100", "alice"),
+        ("3", "reply", "200", "bob"),
+        ("3", "mention", "200", "bob"),
+        // Reply to a tweet that wasn't collected: target from in_reply_to_user_id.
+        ("4", "reply", "999", null),
+        // The retweet's mention of alice is not counted.
+        ("5", "retweet", "100", "alice")
+      )
+    )
+
+    // Nodes without a username fall back to the user ID.
+    val graph = read(v2Interactions).interactionGraph
+    assert(graph.where("source = 'carol' AND target = '999'").count == 1)
+  }
+
+  test("Interactions v2 without embedded authors") {
+    val noAuthors = read(v2Interactions).withColumn(
+      "referenced_tweets",
+      transform(col("referenced_tweets"), _.dropFields("author"))
+    )
+    val edges = noAuthors.interactions.where("interaction_type != 'mention'")
+    // Only the replies remain, via in_reply_to_user_id.
+    assert(
+      values(edges.orderBy("id"), "target_author_id") == Seq("200", "999")
+    )
+  }
+
+  test("Rankings v2") {
+    val df = read(v2Interactions)
+
+    val retweeted = df.mostRetweeted.head()
+    assert(retweeted.getAs[String]("tweet_id") == "1")
+    assert(retweeted.getAs[Long]("max_retweet_count") == 6)
+
+    // Highest like count seen, including from the embedded retweeted copy.
+    val liked = df.mostLiked.head()
+    assert(liked.getAs[String]("tweet_id") == "1")
+    assert(liked.getAs[Long]("max_like_count") == 50)
+
+    val quoted = df.mostQuoted.collect()
+    assert(quoted.map(_.getAs[String]("tweet_id")).toSeq == Seq("1"))
+    assert(quoted.head.getAs[Long]("times_quoted") == 1)
+
+    val mentioned = df.mostMentioned.collect()
+    assert(mentioned.map(_.getAs[String]("username")).toSeq == Seq("bob"))
+    assert(mentioned.head.getAs[Long]("mention_count") == 2)
+
+    val active = df.mostActiveUsers.head()
+    assert(active.getAs[String]("username") == "carol")
+    assert(active.getAs[Long]("tweet_count") == 3)
+
+    assert(df.topDomains.head().getAs[String]("domain") == "example.com")
+  }
+
+  test("v2 detection without author_id") {
+    val df = read(v2Interactions).drop("author_id")
+    assert(df.ids.columns.toSeq == Seq("id"))
+    assert(df.removeRetweets.count == 4)
+
+    // Media alone is enough to detect v2 data.
+    val mediaOnly = read(v2Media).drop("author_id", "edit_history_tweet_ids")
+    assert(mediaOnly.ids.columns.toSeq == Seq("id"))
+    val mediaKeysOnly = mediaOnly.withColumn(
+      "attachments",
+      col("attachments").dropFields("media")
+    )
+    assert(mediaKeysOnly.ids.columns.toSeq == Seq("id"))
+  }
+
+  test("v2 data without referenced tweets") {
+    val df = read(v2Media)
+    assert(df.mostRetweeted.count == 0)
+    assert(df.mostLiked.count == 0)
+    assert(df.mostQuoted.count == 0)
+    assert(df.removeRetweets.count == 4)
+    assert(df.tweets.where("tweet_type = 'original'").count == 4)
+  }
+
+  // v1.1 with unshortened URLs and no retweets, quotes, replies, or
+  // mentions (synthetic fixture).
+
+  test("Url Extraction with unshortened URLs") {
+    val urls = read(v1Unshortened).urls
+    val unshortened = urls.where("url_type = 'unshortened_url'")
+    // The null unshortened_url is dropped.
+    assert(values(unshortened, "url") == Seq("https://www.example.org/article"))
+    assert(urls.count == 5)
+  }
+
+  test("Top Domains prefers unshortened URLs") {
+    val domains = read(v1Unshortened).topDomains
+      .collect()
+      .map(r => r.getAs[String]("domain") -> r.getAs[Long]("count"))
+      .toMap
+    // bit.ly is replaced by its unshortened URL; the other falls back to
+    // expanded_url.
+    assert(domains == Map("example.org" -> 1, "example.net" -> 1))
+  }
+
+  test("v1 data without retweets, quotes, replies, or mentions") {
+    val df = read(v1Unshortened)
+
+    val interactions = df.interactions
+    assert(interactions.count == 0)
+    assert(
+      interactions.columns.toSeq == Seq(
+        "id_str",
+        "user_id_str",
+        "screen_name",
+        "interaction_type",
+        "target_user_id_str",
+        "target_screen_name"
+      )
+    )
+    assert(df.interactionGraph.count == 0)
+    assert(df.mostMentioned.count == 0)
+    assert(df.mostRetweeted.count == 0)
+    assert(df.mostQuoted.count == 0)
+    assert(df.removeRetweets.count == 2)
+    assert(df.removeSensitive.count == 2)
+    assert(values(df.tweets, "tweet_type") == Seq("original", "original"))
+
+    assert(values(df.mostLiked, "tweet_id") == Seq("11", "12"))
+    assert(df.drop("favorite_count").mostLiked.count == 0)
+  }
+
+  test("Most Liked v1 without like counts on the tweets themselves") {
+    // Retweeted and quoted tweets still carry their own counts.
+    val liked = read(bigTweets).drop("favorite_count").mostLiked.head()
+    assert(liked.getAs[String]("tweet_id") == "1200990415089876992")
+  }
+
 }
