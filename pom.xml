@@ -22,7 +22,6 @@
     <project.name>${project.artifactId}</project.name>
     <scala.version>2.12.18</scala.version>
     <scala.binary.version>2.12</scala.binary.version>
-    <hadoop.version>2.7.4</hadoop.version>
     <spark.version>3.5.9</spark.version>
     <jackson.version>2.15.2</jackson.version>
     <!-- Populated by jacoco:prepare-agent; extended by surefire below. -->
@@ -115,14 +114,6 @@
               <!-- This will create both a normal thin jar and also a fatjar. -->
               <shadedArtifactAttached>true</shadedArtifactAttached>
               <shadedClassifierName>fatjar</shadedClassifierName>
-              <artifactSet>
-                <excludes>
-                  <exclude>org.apache.hadoop:hadoop-core</exclude>
-                  <exclude>org.apache.hadoop:hadoop-common</exclude>
-                  <exclude>org.apache.hadoop:hadoop-mapreduce-client-core</exclude>
-                  <exclude>org.apache.spark:*</exclude>
-                </excludes>
-              </artifactSet>
             </configuration>
           </execution>
         </executions>
@@ -357,6 +348,7 @@
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
       <version>4.13.1</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.scalatest</groupId>
@@ -365,24 +357,22 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.scala-lang.modules</groupId>
-      <artifactId>scala-parser-combinators_${scala.binary.version}</artifactId>
-      <version>1.1.2</version>
-    </dependency>
-    <dependency>
       <groupId>org.scala-lang</groupId>
       <artifactId>scala-library</artifactId>
       <version>${scala.version}</version>
+      <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>org.apache.spark</groupId>
       <artifactId>spark-core_${scala.binary.version}</artifactId>
       <version>${spark.version}</version>
+      <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>org.apache.spark</groupId>
       <artifactId>spark-sql_${scala.binary.version}</artifactId>
       <version>${spark.version}</version>
+      <scope>provided</scope>
     </dependency>
   </dependencies>
 

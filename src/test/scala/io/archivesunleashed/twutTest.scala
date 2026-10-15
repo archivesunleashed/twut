@@ -19,33 +19,33 @@ package io.archivesunleashed
 import com.google.common.io.Resources
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions.desc
-import org.apache.spark.{SparkConf, SparkContext}
 import org.junit.runner.RunWith
 import org.scalatest.junit.JUnitRunner
-import org.scalatest.{BeforeAndAfter, FunSuite}
+import org.scalatest.{BeforeAndAfterAll, FunSuite}
 
 @RunWith(classOf[JUnitRunner])
-class TwutTest extends FunSuite with BeforeAndAfter {
+class TwutTest extends FunSuite with BeforeAndAfterAll {
   private val tweets = Resources.getResource("10-sample.jsonl").getPath
   private val bigTweets = Resources.getResource("500-sample.jsonl").getPath
   private val v2Tweets = Resources.getResource("10-v2-sample.jsonl").getPath
-  private val master = "local[4]"
-  private val appName = "twut-test"
-  private var sc: SparkContext = _
+  private var spark: SparkSession = _
 
-  before {
-    val conf = new SparkConf()
-      .setMaster(master)
-      .setAppName(appName)
-    conf.set("spark.driver.allowMultipleContexts", "true");
-    sc = new SparkContext(conf)
+  override def beforeAll(): Unit = {
+    spark = SparkSession
+      .builder()
+      .master("local[4]")
+      .appName("twut-test")
+      .config("spark.ui.enabled", "false")
+      .getOrCreate()
+  }
+
+  override def afterAll(): Unit = {
+    if (spark != null) {
+      spark.stop()
+    }
   }
 
   test("Column check") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val textDF = tweetsDF.text
@@ -56,10 +56,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("ID Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val idsTest = tweetsDF.ids
@@ -72,10 +68,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Language Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val languageTest = tweetsDF.language
@@ -89,10 +81,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("User Info Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val userInfoTest = tweetsDF.userInfo
@@ -113,10 +101,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Text Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val textTest = tweetsDF.text
@@ -128,10 +112,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Times Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val timesTest = tweetsDF.times
@@ -145,10 +125,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Hashtag Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val hashtagsTest = tweetsDF.hashtags
@@ -158,10 +134,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Url Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val urlsTest = tweetsDF.urls
@@ -176,10 +148,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Source Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(tweets)
 
     val sourcesTest = tweetsDF.sources
@@ -213,10 +181,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Animated Gif Url Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val animatedGifsTest = tweetsDF.animatedGifUrls
@@ -240,10 +204,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Image Url Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val imageUrlsTest = tweetsDF.imageUrls
@@ -264,10 +224,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Video Url Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val videoUrlsTest = tweetsDF.videoUrls
@@ -291,10 +247,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Media Url Extraction") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val mediaUrlsTest = tweetsDF.mediaUrls
@@ -315,10 +267,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Media Url Extraction v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(v2Tweets)
 
     val mediaUrlsTest = tweetsDF.mediaUrls
@@ -330,11 +278,7 @@ class TwutTest extends FunSuite with BeforeAndAfter {
     )
   }
 
-  test("Remove Sensistive Tweets") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
+  test("Remove Sensitive Tweets") {
     val tweetsDF = spark.read.json(bigTweets)
 
     val removeSensitiveTest = tweetsDF.removeSensitive
@@ -344,10 +288,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Remove Retweets") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val removeRetweetsTest = tweetsDF.removeRetweets
@@ -357,10 +297,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Remove non-verified user tweets") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
-    // scalastyle:off
-    import spark.implicits._
-    // scalastyle:on
     val tweetsDF = spark.read.json(bigTweets)
 
     val removeNonVerifiedTest = tweetsDF.removeNonVerified
@@ -370,7 +306,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("ID Extraction v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     val idsTest = tweetsDF.ids
@@ -381,7 +316,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("User Info Extraction v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     val columns = tweetsDF.userInfo.columns
@@ -391,7 +325,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Text Extraction v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     val textDF = tweetsDF.text
@@ -400,7 +333,6 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Remove Retweets v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     assert(tweetsDF.count == 10)
@@ -410,22 +342,14 @@ class TwutTest extends FunSuite with BeforeAndAfter {
   }
 
   test("Remove Sensitive Tweets v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     assert(tweetsDF.removeSensitive.count == 10)
   }
 
   test("Remove non-verified user tweets v2") {
-    val spark = SparkSession.builder().master("local").getOrCreate()
     val tweetsDF = spark.read.json(v2Tweets)
 
     assert(tweetsDF.removeNonVerified.count == 0)
-  }
-
-  after {
-    if (sc != null) {
-      sc.stop()
-    }
   }
 }

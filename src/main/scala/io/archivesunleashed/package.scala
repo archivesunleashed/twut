@@ -17,7 +17,6 @@
 package io
 
 import scala.util.Try
-import org.apache.spark.SparkContext
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{
   array_contains,
@@ -29,7 +28,6 @@ import org.apache.spark.sql.functions.{
   max,
   not
 }
-import org.apache.spark.sql.types.{StructField, StructType}
 
 /**
   * Package object which supplies implicits to augment generic DataFrames with twut-specific transformations.
