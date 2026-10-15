@@ -1,7 +1,23 @@
+"""
+Tests for the Python API.
+
+twut's logic lives in Scala and is tested there; these tests check that the
+Python wrapper exposes every method and passes results and errors through.
+"""
+
 import pytest
+from pyspark.errors import IllegalArgumentException
+from pyspark.sql import DataFrame
 from pyspark.sql.functions import desc
 
-import twut  # noqa: F401  (adds the twut methods to DataFrame)
+import twut
+from twut import write_graphml
+
+
+@pytest.mark.parametrize("name", twut._METHODS)
+def test_every_method_returns_a_dataframe(big_tweets, v2_tweets, name):
+    for df in (big_tweets, v2_tweets):
+        assert isinstance(getattr(df, name)(), DataFrame)
 
 
 def test_ids(tweets):
@@ -13,106 +29,58 @@ def test_ids(tweets):
     ]
 
 
-def test_text_columns(tweets):
-    columns = tweets.text().columns
-    assert "text" in columns
-    assert "full_text" not in columns
+def test_extraction_includes_tweet_id(tweets, v2_tweets):
+    assert tweets.hashtags().columns == ["id_str", "hashtags"]
+    assert v2_tweets.mediaUrls().columns == ["id", "media_url"]
 
 
-def test_user_info(tweets):
-    row = tweets.userInfo().orderBy(desc("id_str")).head()
-    assert row["id_str"] == "973424490934714368"
-    assert row["screen_name"] == "isao777sp2"
+def test_tweets(big_tweets):
+    counts = {
+        row["tweet_type"]: row["count"]
+        for row in big_tweets.tweets().groupBy("tweet_type").count().collect()
+    }
+    assert counts == {"original": 105, "retweet": 270, "quote": 22, "reply": 103}
 
 
-def test_hashtags(tweets):
-    assert tweets.hashtags().head()[0] == "安元江口と夜あそび"
+def test_full_text(big_tweets):
+    row = big_tweets.text().where("id_str = '1201505319278407681'").head()
+    assert len(row["text"]) == 161
 
 
-def test_media_urls(big_tweets):
-    assert big_tweets.mediaUrls().head()[0] == (
-        "https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg"
-    )
+def test_times_are_timestamps(tweets):
+    assert dict(tweets.times().dtypes)["created_at"] == "timestamp"
 
 
-def test_remove_sensitive(big_tweets):
-    assert big_tweets.count() == 500
+def test_filters(big_tweets):
     assert big_tweets.removeSensitive().count() == 480
-
-
-def test_remove_retweets(big_tweets):
     assert big_tweets.removeRetweets().count() == 230
-
-
-def test_remove_non_verified(big_tweets):
     assert big_tweets.removeNonVerified().count() == 5
+    assert big_tweets.union(big_tweets).dedupe().count() == 500
 
 
-def test_ids_v2(v2_tweets):
-    assert v2_tweets.ids().orderBy(desc("id")).head()[0] == "1585991631823683588"
+def test_rankings(big_tweets):
+    assert big_tweets.mostMentioned().head()["screen_name"] == "Harry_Styles"
+    assert big_tweets.topDomains().head()["domain"] == "twitter.com"
 
 
-def test_user_info_v2(v2_tweets):
-    columns = v2_tweets.userInfo().columns
-    assert {"id", "username", "verified"} <= set(columns)
-
-
-def test_text_v2(v2_tweets):
-    assert v2_tweets.text().columns == ["text"]
-
-
-def test_media_urls_v2(v2_tweets):
-    urls = [row[0] for row in v2_tweets.mediaUrls().collect()]
-    assert urls == ["https://pbs.twimg.com/media/FgJqofEXEAAdQgA.jpg"]
-
-
-def test_remove_retweets_v2(v2_tweets):
-    assert v2_tweets.removeRetweets().count() == 2
-    # v2 detection must not depend on media being present.
-    assert v2_tweets.drop("attachments").removeRetweets().count() == 2
-
-
-def test_remove_sensitive_v2(v2_tweets):
-    assert v2_tweets.removeSensitive().count() == 10
-
-
-def test_remove_non_verified_v2(v2_tweets):
-    assert v2_tweets.removeNonVerified().count() == 0
-
-
-def test_media_urls_by_type_v2(v2_media):
-    assert [row[0] for row in v2_media.videoUrls().collect()] == [
+def test_media_urls_v2(v2_media):
+    assert [row["video_url"] for row in v2_media.videoUrls().collect()] == [
         "https://example.com/media/video2_480.mp4",
         "https://example.com/media/video2.m3u8",
     ]
-    assert [row[0] for row in v2_media.animatedGifUrls().collect()] == [
-        "https://example.com/media/gif3_thumb.jpg"
-    ]
-    assert [row[0] for row in v2_media.imageUrls().collect()] == [
-        "https://example.com/media/photo1.jpg"
-    ]
-    assert v2_media.mediaUrls().count() == 4
 
 
-def test_missing_fields_return_empty(tweets, v2_media):
-    v1 = tweets.drop("entities", "extended_entities")
-    assert v1.hashtags().columns == ["hashtags"]
-    assert v1.hashtags().count() == 0
-    assert v1.urls().columns == ["url", "url_type"]
-    assert v1.urls().count() == 0
-    assert v1.mediaUrls().count() == 0
-    assert v2_media.hashtags().count() == 0
-    assert v2_media.drop("attachments").mediaUrls().count() == 0
+def test_write_graphml(big_tweets, tmp_path):
+    path = tmp_path / "graph.graphml"
+    graph = big_tweets.interactionGraph()
+    write_graphml(graph, str(path))
+    xml = path.read_text(encoding="utf-8")
+    assert xml.startswith("<?xml")
+    assert xml.count("<edge ") == graph.count()
 
 
-def test_urls_have_type(tweets):
-    rows = tweets.urls().head(2)
-    assert [row["url_type"] for row in rows] == ["url", "expanded_url"]
-    assert rows[0]["url"] == "https://t.co/hONLvNozJg"
-
-
-def test_missing_text_and_user_fields_raise(tweets):
-    with pytest.raises(ValueError):
+def test_missing_fields_raise(tweets):
+    with pytest.raises(IllegalArgumentException):
         tweets.drop("text", "full_text").text()
-    with pytest.raises(ValueError):
+    with pytest.raises(IllegalArgumentException):
         tweets.drop("user").userInfo()

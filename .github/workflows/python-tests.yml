@@ -14,6 +14,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 11
+          cache: maven
+      - name: Build the twut JAR
+        run: mvn -B package -DskipTests
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
