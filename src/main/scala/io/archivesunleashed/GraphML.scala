@@ -20,33 +20,29 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Paths}
 import org.apache.spark.sql.DataFrame
 
-/** Writes an interaction graph as GraphML, for Gephi and other network
-  * analysis tools.
-  */
+/**
+ * Writes an interaction graph as GraphML, for Gephi and other network analysis tools.
+ */
 object GraphML {
 
-  /** Writes a graph to a GraphML file on the driver's local filesystem,
-    * replacing any existing file.
-    *
-    * The graph is collected to the driver, so aggregate it first (as
-    * [[Twut.interactionGraph]] does).
-    *
-    * @param edges a DataFrame with "source", "target", "interaction_type",
-    *   and "weight" columns, such as the result of interactionGraph.
-    * @param path the file to write.
-    */
+  /**
+   * Writes a graph to a GraphML file on the driver's local filesystem, replacing any existing
+   * file.
+   *
+   * The graph is collected to the driver, so aggregate it first (as [[Twut.interactionGraph]]
+   * does).
+   *
+   * @param edges
+   *   a DataFrame with "source", "target", "interaction_type", and "weight" columns, such as the
+   *   result of interactionGraph.
+   * @param path
+   *   the file to write.
+   */
   def write(edges: DataFrame, path: String): Unit = {
     val rows = edges
       .select("source", "target", "interaction_type", "weight")
       .collect()
-      .map(r =>
-        (
-          r.getString(0),
-          r.getString(1),
-          r.getString(2),
-          r.getAs[Number](3).longValue
-        )
-      )
+      .map(r => (r.getString(0), r.getString(1), r.getString(2), r.getAs[Number](3).longValue))
     val nodes = rows.flatMap(r => Seq(r._1, r._2)).distinct.sorted
     val nodeIds = nodes.zipWithIndex.map { case (n, i) => n -> s"n$i" }.toMap
 
