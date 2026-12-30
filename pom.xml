@@ -23,7 +23,7 @@
     <scala.version>2.12.18</scala.version>
     <scala.binary.version>2.12</scala.binary.version>
     <spark.version>3.5.9</spark.version>
-    <jackson.version>2.15.2</jackson.version>
+    <jackson.version>2.18.11</jackson.version>
     <!-- Populated by jacoco:prepare-agent; extended by surefire below. -->
     <argLine></argLine>
     <github.global.server>github</github.global.server>
