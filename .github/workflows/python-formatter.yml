@@ -8,9 +8,9 @@ jobs:
   formatting:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v5
       - name: Set up Python
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v5
         with:
           python-version: '3.x'
       - name: Install isort and black
@@ -19,5 +19,5 @@ jobs:
           pip install isort black
       - name: Run isort and black
         run: |
-          isort -c -l 88 -m 3 --tc src/main/python/*
-          black --check -q src/main/python/*
+          isort -c src/main/python src/test/python
+          black --check -q src/main/python src/test/python

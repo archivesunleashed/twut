@@ -8,6 +8,10 @@
     <fileSet>
       <directory>src/main/python/twut/</directory>
       <outputDirectory></outputDirectory>
+      <excludes>
+        <exclude>**/__pycache__/**</exclude>
+        <exclude>**/*.pyc</exclude>
+      </excludes>
     </fileSet>
   </fileSets>
 </assembly>

@@ -20,10 +20,12 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.name>${project.artifactId}</project.name>
-    <scala.version>2.12.10</scala.version>
+    <scala.version>2.12.18</scala.version>
     <scala.binary.version>2.12</scala.binary.version>
-    <hadoop.version>2.7.4</hadoop.version>
-    <spark.version>3.5.7</spark.version>
+    <spark.version>3.5.9</spark.version>
+    <jackson.version>2.15.2</jackson.version>
+    <!-- Populated by jacoco:prepare-agent; extended by surefire below. -->
+    <argLine></argLine>
     <github.global.server>github</github.global.server>
     <license.plugin.version>3.0</license.plugin.version>
     <release.plugin.version>2.5.2</release.plugin.version>
@@ -39,7 +41,7 @@
     <failsafe.plugin.version>2.22.0</failsafe.plugin.version>
     <jxr.plugin.version>2.5</jxr.plugin.version>
     <surefire.plugin.version>2.22.0</surefire.plugin.version>
-    <jacoco.plugin.version>0.8.4</jacoco.plugin.version>
+    <jacoco.plugin.version>0.8.12</jacoco.plugin.version>
     <versions.plugin.version>2.1</versions.plugin.version>
     <scala.maven.plugin.version>4.5.4</scala.maven.plugin.version>
   </properties>
@@ -112,14 +114,6 @@
               <!-- This will create both a normal thin jar and also a fatjar. -->
               <shadedArtifactAttached>true</shadedArtifactAttached>
               <shadedClassifierName>fatjar</shadedClassifierName>
-              <artifactSet>
-                <excludes>
-                  <exclude>org.apache.hadoop:hadoop-core</exclude>
-                  <exclude>org.apache.hadoop:hadoop-common</exclude>
-                  <exclude>org.apache.hadoop:hadoop-mapreduce-client-core</exclude>
-                  <exclude>org.apache.spark:*</exclude>
-                </excludes>
-              </artifactSet>
             </configuration>
           </execution>
         </executions>
@@ -239,6 +233,30 @@
           </execution>
         </executions>
       </plugin>
+      <!-- Spark needs these opens to run on Java 17; they are harmless on Java 11. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>${surefire.plugin.version}</version>
+        <configuration>
+          <argLine>
+            @{argLine}
+            --add-opens=java.base/java.lang=ALL-UNNAMED
+            --add-opens=java.base/java.lang.invoke=ALL-UNNAMED
+            --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
+            --add-opens=java.base/java.io=ALL-UNNAMED
+            --add-opens=java.base/java.net=ALL-UNNAMED
+            --add-opens=java.base/java.nio=ALL-UNNAMED
+            --add-opens=java.base/java.util=ALL-UNNAMED
+            --add-opens=java.base/java.util.concurrent=ALL-UNNAMED
+            --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED
+            --add-opens=java.base/sun.nio.ch=ALL-UNNAMED
+            --add-opens=java.base/sun.nio.cs=ALL-UNNAMED
+            --add-opens=java.base/sun.security.action=ALL-UNNAMED
+            --add-opens=java.base/sun.util.calendar=ALL-UNNAMED
+          </argLine>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
@@ -314,11 +332,23 @@
     </plugins>
   </reporting>
 
+  <dependencyManagement>
+    <dependencies>
+      <!-- Align with the Jackson version Spark is built against; Avro otherwise pulls in an older jackson-core. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-core</artifactId>
+        <version>${jackson.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
       <version>4.13.1</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.scalatest</groupId>
@@ -327,24 +357,22 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.scala-lang.modules</groupId>
-      <artifactId>scala-parser-combinators_${scala.binary.version}</artifactId>
-      <version>1.1.2</version>
-    </dependency>
-    <dependency>
       <groupId>org.scala-lang</groupId>
       <artifactId>scala-library</artifactId>
       <version>${scala.version}</version>
+      <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>org.apache.spark</groupId>
       <artifactId>spark-core_${scala.binary.version}</artifactId>
       <version>${spark.version}</version>
+      <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>org.apache.spark</groupId>
       <artifactId>spark-sql_${scala.binary.version}</artifactId>
       <version>${spark.version}</version>
+      <scope>provided</scope>
     </dependency>
   </dependencies>
 
