@@ -75,8 +75,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       _.videoUrls,
       _.mediaUrls,
       _.tweets,
-      _.interactions
-    )
+      _.interactions)
     methods.foreach { method =>
       assert(method(v1).columns.head == "id_str")
       assert(method(v2).columns.head == "id")
@@ -86,12 +85,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   test("ID Extraction") {
     val ids = values(read(tweets).ids.orderBy(desc("id_str")), "id_str")
     assert(
-      ids.take(3) == Seq(
-        "1201505319286984705",
-        "1201505319286755328",
-        "1201505319282565121"
-      )
-    )
+      ids.take(3) == Seq("1201505319286984705", "1201505319286755328", "1201505319282565121"))
   }
 
   test("ID Extraction v2") {
@@ -100,9 +94,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   }
 
   test("Language Extraction") {
-    assert(
-      values(read(tweets).language, "lang").take(3) == Seq("tl", "ja", "ar")
-    )
+    assert(values(read(tweets).language, "lang").take(3) == Seq("tl", "ja", "ar"))
   }
 
   test("User Info Extraction") {
@@ -131,9 +123,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       values(textDF, "text").take(3) == Seq(
         "Baket ang pogi mo???",
         "今日すげぇな！#安元江口と夜あそび",
-        "@flower_1901 عسى الله يوفقنا 🙏🏻"
-      )
-    )
+        "@flower_1901 عسى الله يوفقنا 🙏🏻"))
   }
 
   test("Text Extraction returns full text") {
@@ -165,26 +155,19 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   test("Times Extraction returns timestamps") {
     val v1 = read(tweets).times
     assert(v1.schema("created_at").dataType.typeName == "timestamp")
-    assert(
-      v1.head().getTimestamp(1).toInstant.toString == "2019-12-02T14:16:05Z"
-    )
+    assert(v1.head().getTimestamp(1).toInstant.toString == "2019-12-02T14:16:05Z")
 
     val v2 = read(v2Tweets).times
-    assert(
-      v2.head().getTimestamp(1).toInstant.toString == "2022-10-28T13:47:25Z"
-    )
+    assert(v2.head().getTimestamp(1).toInstant.toString == "2022-10-28T13:47:25Z")
   }
 
   test("Source Extraction") {
     val sources = values(read(tweets).sources, "source")
     assert(
-      sources.head == "<a href=\"http://twitter.com/download/android\" rel=\"nofollow\">Twitter for Android</a>"
-    )
+      sources.head == "<a href=\"http://twitter.com/download/android\" rel=\"nofollow\">Twitter for Android</a>")
     assert(
       sources(
-        2
-      ) == "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>"
-    )
+        2) == "<a href=\"http://twitter.com/download/iphone\" rel=\"nofollow\">Twitter for iPhone</a>")
   }
 
   test("Hashtag Extraction") {
@@ -200,9 +183,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
     assert(urls(0).getAs[String]("url_type") == "url")
     assert(
       urls(1).getAs[String](
-        "url"
-      ) == "https://twitter.com/komsakaddams/status/1198868305668296705"
-    )
+        "url") == "https://twitter.com/komsakaddams/status/1198868305668296705")
     assert(urls(1).getAs[String]("url_type") == "expanded_url")
   }
 
@@ -212,9 +193,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         .take(3) == Seq(
         "https://pbs.twimg.com/tweet_video_thumb/EKyat33U4AEpVFf.jpg",
         "https://pbs.twimg.com/tweet_video_thumb/EKyQ1fAU8AM7r1I.jpg",
-        "https://pbs.twimg.com/tweet_video_thumb/EKyau1OU8AAD_OZ.jpg"
-      )
-    )
+        "https://pbs.twimg.com/tweet_video_thumb/EKyau1OU8AAD_OZ.jpg"))
   }
 
   test("Image Url Extraction") {
@@ -222,9 +201,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       values(read(bigTweets).imageUrls, "image_url").take(3) == Seq(
         "https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg",
         "https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg",
-        "https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg"
-      )
-    )
+        "https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg"))
   }
 
   test("Video Url Extraction") {
@@ -232,9 +209,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       values(read(bigTweets).videoUrls, "video_url").take(3) == Seq(
         "https://video.twimg.com/ext_tw_video/1201113203125583872/pu/pl/mLQJE9rIBSE6DaQ_.m3u8?tag=10",
         "https://video.twimg.com/ext_tw_video/1201113203125583872/pu/vid/460x258/o5wbkNtC_yVBiGvM.mp4?tag=10",
-        "https://video.twimg.com/ext_tw_video/1200729524045901825/pu/pl/1LRDIgIbWofMDpOa.m3u8?tag=10"
-      )
-    )
+        "https://video.twimg.com/ext_tw_video/1200729524045901825/pu/pl/1LRDIgIbWofMDpOa.m3u8?tag=10"))
   }
 
   test("Media Url Extraction") {
@@ -242,17 +217,13 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       values(read(bigTweets).mediaUrls, "media_url").take(3) == Seq(
         "https://pbs.twimg.com/media/EKjNNRFXsAANHyQ.jpg",
         "https://pbs.twimg.com/media/EKvWq8LXsAE_HhV.jpg",
-        "https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg"
-      )
-    )
+        "https://pbs.twimg.com/media/EKx9va5XUAEKcry.jpg"))
   }
 
   test("Media Url Extraction v2") {
     assert(
       values(read(v2Tweets).mediaUrls, "media_url") == Seq(
-        "https://pbs.twimg.com/media/FgJqofEXEAAdQgA.jpg"
-      )
-    )
+        "https://pbs.twimg.com/media/FgJqofEXEAAdQgA.jpg"))
   }
 
   test("Video, GIF, and image Url Extraction v2") {
@@ -261,20 +232,12 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
     assert(
       values(tweetsDF.videoUrls, "video_url") == Seq(
         "https://example.com/media/video2_480.mp4",
-        "https://example.com/media/video2.m3u8"
-      )
-    )
+        "https://example.com/media/video2.m3u8"))
     assert(values(tweetsDF.videoUrls, "id") == Seq("2", "2"))
     assert(
       values(tweetsDF.animatedGifUrls, "animated_gif_url") == Seq(
-        "https://example.com/media/gif3_thumb.jpg"
-      )
-    )
-    assert(
-      values(tweetsDF.imageUrls, "image_url") == Seq(
-        "https://example.com/media/photo1.jpg"
-      )
-    )
+        "https://example.com/media/gif3_thumb.jpg"))
+    assert(values(tweetsDF.imageUrls, "image_url") == Seq("https://example.com/media/photo1.jpg"))
     assert(tweetsDF.mediaUrls.count == 4)
   }
 
@@ -294,9 +257,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         "retweet_count",
         "favorite_count",
         "reply_count",
-        "quote_count"
-      )
-    )
+        "quote_count"))
     assert(tweetsDF.count == 500)
 
     val types = tweetsDF
@@ -305,14 +266,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
       .collect()
       .map(r => r.getString(0) -> r.getLong(1))
       .toMap
-    assert(
-      types == Map(
-        "original" -> 105,
-        "retweet" -> 270,
-        "quote" -> 22,
-        "reply" -> 103
-      )
-    )
+    assert(types == Map("original" -> 105, "retweet" -> 270, "quote" -> 22, "reply" -> 103))
 
     val reply = tweetsDF.where("id_str = '1201505319257608197'").head()
     assert(reply.getAs[String]("tweet_type") == "reply")
@@ -335,14 +289,10 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         "retweet_count",
         "like_count",
         "reply_count",
-        "quote_count"
-      )
-    )
+        "quote_count"))
     val retweet = tweetsDF.where("id = '1585991631341510657'").head()
     assert(retweet.getAs[String]("tweet_type") == "retweet")
-    assert(
-      retweet.getAs[String]("referenced_tweet_id") == "1585795370201645056"
-    )
+    assert(retweet.getAs[String]("referenced_tweet_id") == "1585795370201645056")
     assert(retweet.getAs[String]("username") == "andrey_skater")
     assert(tweetsDF.where("tweet_type = 'retweet'").count == 8)
   }
@@ -365,23 +315,14 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         "screen_name",
         "interaction_type",
         "target_user_id_str",
-        "target_screen_name"
-      )
-    )
+        "target_screen_name"))
     val types = interactions
       .groupBy("interaction_type")
       .count()
       .collect()
       .map(r => r.getString(0) -> r.getLong(1))
       .toMap
-    assert(
-      types == Map(
-        "mention" -> 145,
-        "retweet" -> 270,
-        "quote" -> 22,
-        "reply" -> 108
-      )
-    )
+    assert(types == Map("mention" -> 145, "retweet" -> 270, "quote" -> 22, "reply" -> 108))
   }
 
   test("Interactions v2") {
@@ -395,14 +336,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
 
   test("Interaction graph and GraphML") {
     val graph = read(bigTweets).interactionGraph
-    assert(
-      graph.columns.toSeq == Seq(
-        "source",
-        "target",
-        "interaction_type",
-        "weight"
-      )
-    )
+    assert(graph.columns.toSeq == Seq("source", "target", "interaction_type", "weight"))
     val top = graph.head()
     assert(top.getAs[Long]("weight") == 2)
 
@@ -541,9 +475,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
           r.getAs[String]("id"),
           r.getAs[String]("interaction_type"),
           r.getAs[String]("target_author_id"),
-          r.getAs[String]("target_username")
-        )
-      )
+          r.getAs[String]("target_username")))
       .toSet
     assert(
       edges == Set(
@@ -554,9 +486,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         // Reply to a tweet that wasn't collected: target from in_reply_to_user_id.
         ("4", "reply", "999", null),
         // The retweet's mention of alice is not counted.
-        ("5", "retweet", "100", "alice")
-      )
-    )
+        ("5", "retweet", "100", "alice")))
 
     // Nodes without a username fall back to the user ID.
     val graph = read(v2Interactions).interactionGraph
@@ -566,13 +496,10 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
   test("Interactions v2 without embedded authors") {
     val noAuthors = read(v2Interactions).withColumn(
       "referenced_tweets",
-      transform(col("referenced_tweets"), _.dropFields("author"))
-    )
+      transform(col("referenced_tweets"), _.dropFields("author")))
     val edges = noAuthors.interactions.where("interaction_type != 'mention'")
     // Only the replies remain, via in_reply_to_user_id.
-    assert(
-      values(edges.orderBy("id"), "target_author_id") == Seq("200", "999")
-    )
+    assert(values(edges.orderBy("id"), "target_author_id") == Seq("200", "999"))
   }
 
   test("Rankings v2") {
@@ -610,10 +537,8 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
     // Media alone is enough to detect v2 data.
     val mediaOnly = read(v2Media).drop("author_id", "edit_history_tweet_ids")
     assert(mediaOnly.ids.columns.toSeq == Seq("id"))
-    val mediaKeysOnly = mediaOnly.withColumn(
-      "attachments",
-      col("attachments").dropFields("media")
-    )
+    val mediaKeysOnly =
+      mediaOnly.withColumn("attachments", col("attachments").dropFields("media"))
     assert(mediaKeysOnly.ids.columns.toSeq == Seq("id"))
   }
 
@@ -659,9 +584,7 @@ class TwutTest extends FunSuite with BeforeAndAfterAll {
         "screen_name",
         "interaction_type",
         "target_user_id_str",
-        "target_screen_name"
-      )
-    )
+        "target_screen_name"))
     assert(df.interactionGraph.count == 0)
     assert(df.mostMentioned.count == 0)
     assert(df.mostRetweeted.count == 0)
