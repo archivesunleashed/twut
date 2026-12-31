@@ -5,7 +5,7 @@
   <groupId>io.archivesunleashed</groupId>
   <artifactId>twut</artifactId>
   <packaging>jar</packaging>
-  <version>1.1.1-SNAPSHOT</version>
+  <version>2.0.0</version>
   <name>Tweet Archives Unleashed Toolkit</name>
   <description>An open-source toolkit for analyzing line-oriented JSON Twitter archives.</description>
   <url>https://github.com/archivesunleashed/twut</url>
@@ -25,7 +25,7 @@
     <spark.version>3.5.9</spark.version>
     <jackson.version>2.18.11</jackson.version>
     <!-- Populated by jacoco:prepare-agent; extended by surefire below. -->
-    <argLine></argLine>
+    <argLine />
     <github.global.server>github</github.global.server>
     <license.plugin.version>3.0</license.plugin.version>
     <release.plugin.version>2.5.2</release.plugin.version>
@@ -58,7 +58,7 @@
     <connection>scm:git:git@github.com:archivesunleashed/twut.git</connection>
     <developerConnection>scm:git:git@github.com:archivesunleashed/twut.git</developerConnection>
     <url>git@github.com:archivesunleashed/twut.git</url>
-    <tag>HEAD</tag>
+    <tag>twut-2.0.0</tag>
   </scm>
 
   <repositories>
