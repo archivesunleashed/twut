@@ -42,7 +42,7 @@ and the [releases page](https://github.com/archivesunleashed/twut/releases).
 Have Spark fetch the package from Maven Central:
 
 ```
-$ spark-shell --packages "io.archivesunleashed:twut:1.1.0"
+$ spark-shell --packages "io.archivesunleashed:twut:2.0.0"
 ```
 
 Or download the JAR from the
@@ -50,7 +50,7 @@ Or download the JAR from the
 it in:
 
 ```
-$ spark-shell --jars /path/to/twut-1.1.0-fatjar.jar
+$ spark-shell --jars /path/to/twut-2.0.0-fatjar.jar
 ```
 
 Then:
@@ -70,13 +70,13 @@ the Python ZIP. Download `twut.zip` from the
 both in:
 
 ```
-$ pyspark --packages "io.archivesunleashed:twut:1.1.0" --py-files /path/to/twut.zip
+$ pyspark --packages "io.archivesunleashed:twut:2.0.0" --py-files /path/to/twut.zip
 ```
 
 Or, with both files downloaded:
 
 ```
-$ pyspark --jars /path/to/twut-1.1.0-fatjar.jar --py-files /path/to/twut.zip
+$ pyspark --jars /path/to/twut-2.0.0-fatjar.jar --py-files /path/to/twut.zip
 ```
 
 Then:
